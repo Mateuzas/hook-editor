@@ -7,7 +7,8 @@ Drop a raw talking-head video into a folder and get a finished edit back. There 
   cinematic grade, an animated "timeline" interstitial when a year is mentioned, whip transitions, ducked
   music and a branded end card.
 - **Tutorials** (`input/tutorials/`): long product walkthroughs with a clean, calm edit. Subtitles at the
-  bottom, unhurried cuts placed between sentences, silences, "um"s and **retakes** removed, no effects.
+  bottom, unhurried cuts placed between sentences, silences, "um"s and **retakes** removed, no effects,
+  plus YouTube chapters and an `.srt` subtitle file.
 
 Everything runs locally and offline (after the first model download) inside one Docker image.
 
@@ -125,6 +126,32 @@ normalize 54 s, grade 42 s, render 90 s). So a 20-minute tutorial takes about 18
 handles them one after another. The fast path is picked automatically whenever an edit has no whips, timeline
 card, Ken Burns, vignette or word pops. `HOOK_EDITOR_RENDERER=remotion` forces the browser renderer.
 
+### Chapters
+
+Long tutorials get **YouTube chapters** automatically, built from how people naturally announce steps:
+sentences that open with *first, next, step …, second, third, finally, lastly*. Filler starts like "okay so"
+are skipped, and so are "now" and "then", which are everyday filler ("now this part is important").
+
+```
+output/tutorials/<name>/<name>_chapters.txt        paste into the YouTube description:
+    0:00 Intro
+    0:14 Turn the sock inside out
+    0:33 Slide your foot into the toe section
+    0:50 Step 2 is all about the heel
+    1:03 Fold the cuff over twice
+```
+
+The same chapters are embedded in the MP4, so players that support chapters (QuickTime, VLC, many editors)
+show them too. Rules:
+- the first chapter is "Intro" at 0:00;
+- chapters are at least 12 s apart (YouTube's minimum is 10);
+- none in the last 15 s;
+- each title is the start of that step's sentence (up to 7 words, never ending on "the / of / to").
+
+If fewer than three steps are found, nothing is written: a wrong chapter list is worse than none. **Tip for
+filming:** say the step out loud ("Step three: …", "Next, …") and you get chapters for free. Titles can be
+edited in the `.txt` before pasting. On by default for tutorials (`chapters: true` in `config.tutorial.yaml`).
+
 ### Retakes
 
 When the speaker fluffs a line and says it again, only the **last take** is kept. There's no need to stop
@@ -236,6 +263,7 @@ All settings live in [`config.yaml`](config.yaml) (hooks) and [`config.tutorial.
 | `pacing.transition_every` | 6 / 0 | Whip roughly every N cuts; 0 = straight cuts only |
 | `reframe.face_aware` | true | 16:9 → 9:16: crop around the speaker's face (YuNet detector) instead of the centre |
 | `grade.*` | | LUT, saturation, contrast, warmth, vignette |
+| `chapters` | false / true | YouTube chapters (`<name>_chapters.txt` + inside the MP4) from step words |
 | `timeline_card` | true / false | The animated year counter when a year is mentioned |
 | `timeline_triggers` | `[]` | Phrases (besides years) that trigger the timeline interstitial |
 | `end_card.*` | | Brand colour, logo, tagline, duration |
@@ -320,6 +348,7 @@ The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2v
 | File landed in `input/failed/` | Read the `.log` next to it; the first line says what to fix |
 | A sentence I wanted was cut as a "retake" | `make review` shows it struck through. Delete its entry in `work/<job>/retakes.json`, set `"manual": true`, `make render JOB=<job>` |
 | A fluffed line is still in the tutorial | It didn't look enough like the retry (e.g. a different opening). Add `{"start": .., "end": ..}` (seconds) to `retakes.json`, set `"manual": true` and re-render |
+| No `_chapters.txt` for a tutorial | Fewer than 3 steps were announced with a step word ("First", "Next", "Step two", "Finally"). Write the chapters by hand, or say the steps out loud next time |
 | Subtitles misspell a product name | Add it to `vocabulary` in `config.tutorial.yaml`, then `FORCE=transcribe` |
 | Speaker cut off at the side of the frame | Check `work/<job>/reframe.json`: an empty `track` means no face was found (side profile, very small face). Reframing then falls back to centre |
 
@@ -336,4 +365,5 @@ The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2v
 - [x] Tutorial mode: subtitles + `.srt`, calm sentence-aligned cuts, fast ffmpeg render
 - [x] Retake removal (last take wins), checkable in `make review`
 - [ ] Tune on real footage (caption size, pacing, log LUT for the friend's camera)
-- [ ] Ideas: chapter markers for YouTube from topic changes; vertical highlight clips cut from a tutorial
+- [x] YouTube chapters for tutorials (from spoken step words), embedded in the MP4 too
+- [ ] Idea: vertical highlight clips cut from a tutorial
