@@ -5,7 +5,7 @@ SEED    ?=
 FORCE   ?=
 ARGS    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE))
 
-.PHONY: help build run watch review render studio fixture test test-local clean
+.PHONY: help build run watch review render studio fixture example test test-local clean
 
 help:            ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ studio:          ## Remotion Studio preview at http://localhost:3000
 
 fixture:         ## generate the synthetic test video + b-roll (FORCE=1 to regenerate)
 	$(RUN) bash scripts/make_fixture.sh $(if $(FORCE),--force)
+
+example:         ## render the synthetic fixture end to end -> output/founder_story_edited.mp4
+	$(RUN) bash -c "scripts/make_fixture.sh && hook-editor run tests/fixtures/founder_story.mp4 --config tests/fixture_config.yaml"
 
 test:            ## run all tests in the container (generates the fixture first if needed)
 	$(RUN) bash -c "scripts/make_fixture.sh && make test-local"

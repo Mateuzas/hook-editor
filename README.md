@@ -6,7 +6,8 @@ word-by-word captions with popping emphasis words, fast cuts with punch-ins, a c
 
 Everything runs locally and offline (after the first model download) inside one Docker image.
 
-> **Status:** Phase 2 (analysis). The pipeline commands exist but the editing stages are not built yet.
+> **Status:** Phase 2 (analysis) done, plus an early end-to-end renderer. `make example` renders the
+> synthetic test video into `output/founder_story_edited.mp4`. Phases 3–6 polish and harden it. The pipeline commands exist but the editing stages are not built yet.
 > See [Roadmap](#roadmap).
 
 ## Quick start
@@ -48,6 +49,7 @@ input/video ─► Python pipeline (pipeline/) ──► work/<job>/timeline.jso
 | `make render JOB=x` | Re-render a job after hand-editing `work/x/transcript.json` / `emphasis.json` |
 | `make studio` | Remotion Studio preview on http://localhost:3000 |
 | `make fixture` | Generate the synthetic test video |
+| `make example` | Render the synthetic test video end to end (`output/founder_story_edited.mp4`) |
 | `make test` | All tests (Python + TypeScript) in the container |
 | `make clean` | Empty `work/` and `output/` |
 
@@ -114,7 +116,8 @@ Invalid settings fail with a message naming the exact key, e.g. `pacing.punch_in
 
 ## Performance
 
-CPU-only. Expected runtime for a 60 s clip on an Apple M4: _measured in Phase 4_.
+CPU-only. On an Apple M4 (Docker, 10 cores), the 26 s fixture takes ~1 min of analysis (after the one-time
+model downloads), ~30 s of grading and ~50 s of Remotion rendering. A full 60 s clip: _measured in Phase 4_.
 
 ## Test fixture
 
