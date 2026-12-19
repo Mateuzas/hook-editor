@@ -30,8 +30,9 @@ def video_filter(probe: dict, cfg: Config) -> str:
             raise FileNotFoundError(f"config input.input_lut points to a missing file: {lut}")
         chain.append(f"lut3d=file='{lut}'")
     w, h = v["display_width"], v["display_height"]
-    if max(w, h) > MAX_LONG_SIDE:
-        chain.append(f"scale={MAX_LONG_SIDE}:-2" if w >= h else f"scale=-2:{MAX_LONG_SIDE}")
+    cap = min(MAX_LONG_SIDE, cfg.input.proxy_max_side)
+    if max(w, h) > cap:
+        chain.append(f"scale={cap}:-2" if w >= h else f"scale=-2:{cap}")
     chain.append(f"fps={cfg.output.fps}")
     chain.append("format=yuv420p")
     return ",".join(chain)

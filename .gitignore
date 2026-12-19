@@ -7,6 +7,9 @@ input/done/*
 input/failed/*
 !input/done/.gitkeep
 !input/failed/.gitkeep
+!input/tutorials/
+input/tutorials/*
+!input/tutorials/.gitkeep
 work/*
 !work/.gitkeep
 output/*

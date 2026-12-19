@@ -1,0 +1,82 @@
+# hook-editor - TUTORIAL style (long product walkthroughs).
+# Used automatically for videos in input/tutorials/ (or: make tutorial FILE=...).
+# Same keys as config.yaml; this file is complete on its own.
+# Look: clean, calm, minimal. Subtitles at the bottom, a cut between sentences every ~8 s, silences and
+# "um"s removed with a subtle punch-in to hide each jump cut. No whips, no timeline card, no SFX, no music.
+
+mode: tutorial
+seed: 42
+
+output:
+  formats: ["16:9"]       # add "9:16" etc. for vertical cut-downs; each format is one more full render
+  fps: 30
+  max_duration_s: 3600    # warn (don't cut) past an hour
+
+input:
+  input_lut: null         # camera log -> Rec.709 LUT, see config.yaml
+  tonemap: "hable"
+  proxy_max_side: 2560    # 16:9 output needs less resolution than vertical crops: much faster on long videos
+
+transcription:
+  model: "small"
+  language: null
+  align: true
+
+captions:
+  style: "subtitles"      # 1-2 lines at the bottom (instead of popping single words)
+  font: "assets/brand/Inter-Medium.ttf"
+  emphasis_font: "assets/brand/Inter-Bold.ttf"
+  size_px: 46
+  emphasis_scale: 1.0
+  position_y: 0.92        # bottom edge of the subtitle block (0=top, 1=bottom)
+  color: "#FFFFFF"
+  shadow: true
+  max_chars: 42           # per line (broadcast standard)
+  max_lines: 2
+  background: true        # dark rounded box: readable over any product shot
+
+emphasis_words: []
+emphasis_max_per_minute: 0   # no pops in tutorials
+emphasis_min_gap_s: 3.0
+
+vocabulary: []            # product names / feature names: spelled right in subtitles
+
+pacing:
+  target_shot_s: 8.0      # a new framing roughly every 8 s...
+  jitter_s: 2.0
+  max_shot_s: 14.0
+  prefer_sentence_cuts: true   # ...placed between sentences
+  product_hold_s: 6.0     # b-roll with "product" in its filename may run this long
+  punch_in_levels: [1.00, 1.10]   # wide / slightly tighter: alternates at every cut, hides jump cuts
+  ken_burns: 0.0
+  transition_every: 0     # straight cuts only
+  beat_snap_ms: 0
+  silence_max_gap: 0.7    # natural pauses stay, dead air goes
+  remove_fillers: true
+
+grade:
+  lut: "assets/luts/film.cube"
+  saturation: 1.0         # true-to-life colour: the product should look like the product
+  contrast: 1.03
+  warmth: 0.0
+  vignette: false
+
+reframe:
+  face_aware: true
+
+timeline_card: false
+timeline_triggers: []
+
+end_card:
+  enabled: true
+  background: "#1F4BFF"
+  logo: "assets/brand/logo.png"
+  tagline: ""
+  duration_s: 3.0
+
+audio:
+  music: false            # true = quiet bed from assets/music/, ducked under the voice
+  music_db: -26
+  duck_db: -10
+  sfx: false
+  target_lufs: -14

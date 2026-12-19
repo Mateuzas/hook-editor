@@ -50,6 +50,7 @@ class OutputCfg(_Strict):
 class InputCfg(_Strict):
     input_lut: str | None = None
     tonemap: Literal["hable", "mobius", "reinhard"] = "hable"
+    proxy_max_side: int = Field(3840, ge=720)   # working copy resolution cap (lower = faster on long videos)
 
 
 class TranscriptionCfg(_Strict):
@@ -66,6 +67,10 @@ class CaptionsCfg(_Strict):
     position_y: float = Field(0.5, ge=0, le=1)
     color: str = Field("#FFFFFF", pattern=HEX)
     shadow: bool = True
+    style: Literal["words", "subtitles"] = "words"   # one popping word at a time, or 1-2 line subtitles
+    max_chars: int = Field(42, ge=10)                 # subtitles: characters per line
+    max_lines: Literal[1, 2] = 2                      # subtitles: lines per cue
+    background: bool = False                          # subtitles: dark box behind the text
 
 
 class PacingCfg(_Strict):
@@ -75,7 +80,8 @@ class PacingCfg(_Strict):
     product_hold_s: float = Field(2.0, gt=0)
     punch_in_levels: list[float] = Field(default_factory=lambda: [1.0, 1.15, 1.08, 1.22], min_length=1)
     ken_burns: float = Field(0.04, ge=0, le=0.2)
-    transition_every: int = Field(6, ge=1)
+    transition_every: int = Field(6, ge=0)        # 0 = no whip transitions
+    prefer_sentence_cuts: bool = False             # cut between sentences when one is in range
     beat_snap_ms: float = Field(120, ge=0)
     silence_max_gap: float = Field(0.35, gt=0)
     remove_fillers: bool = True
@@ -109,6 +115,7 @@ class AudioCfg(_Strict):
     music_db: float = Field(-18, le=0)
     duck_db: float = Field(-8, le=0)
     sfx: bool = True
+    music: bool = True
     target_lufs: float = Field(-14, le=0)
 
 
@@ -123,6 +130,7 @@ class PathsCfg(_Strict):
 
 
 class Config(_Strict):
+    mode: Literal["hook", "tutorial"] = "hook"
     seed: int = 42
     output: OutputCfg = OutputCfg()
     input: InputCfg = InputCfg()
@@ -134,6 +142,7 @@ class Config(_Strict):
     vocabulary: list[str] = Field(default_factory=list)
     pacing: PacingCfg = PacingCfg()
     grade: GradeCfg = GradeCfg()
+    timeline_card: bool = True
     timeline_triggers: list[str] = Field(default_factory=list)
     end_card: EndCardCfg = EndCardCfg()
     audio: AudioCfg = AudioCfg()
@@ -147,6 +156,16 @@ class Config(_Strict):
 
 class ConfigError(Exception):
     pass
+
+
+TUTORIAL_CONFIG = "config.tutorial.yaml"
+
+
+def config_for(video: Path, explicit: Path | None = None) -> Config:
+    """Explicit --config wins; videos in a `tutorials` folder use config.tutorial.yaml; else config.yaml."""
+    if explicit is None and video.parent.name == "tutorials":
+        return load_config(repo_root() / TUTORIAL_CONFIG)
+    return load_config(explicit)
 
 
 def load_config(path: Path | None = None) -> Config:

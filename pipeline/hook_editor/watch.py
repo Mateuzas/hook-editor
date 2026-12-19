@@ -1,7 +1,9 @@
 """Drop-folder mode: process every video that lands in input/.
 
 A file is picked up once its size has stopped changing (so half-copied files are left alone),
-processed, then moved to input/done/ - or to input/failed/ together with a .log explaining why.
+processed, then moved to <its folder>/done/ - or to <its folder>/failed/ with a .log explaining why.
+Several folders can be watched, each with its own processor (input/ = hooks, input/tutorials/ = tutorials).
+Files are processed one at a time, whichever folder they land in.
 Uses polling, which works reliably on Docker Desktop bind mounts (inotify events often don't).
 """
 
@@ -67,11 +69,10 @@ class _Handler(FileSystemEventHandler):
 
 class Watcher:
     def __init__(self, inbox: Path, process: Callable[[Path], None], poll: float = 2.0,
-                 stable_interval: float = 1.0, stable_checks: int = 3) -> None:
+                 stable_interval: float = 1.0, stable_checks: int = 3,
+                 routes: dict[Path, Callable[[Path], None]] | None = None) -> None:
         self.inbox = inbox
-        self.done = inbox / "done"
-        self.failed = inbox / "failed"
-        self.process = process
+        self.routes = {inbox: process, **(routes or {})}
         self.poll = poll
         self.stable_interval = stable_interval
         self.stable_checks = stable_checks
@@ -79,8 +80,10 @@ class Watcher:
         self.seen: set[Path] = set()
 
     def handle(self, p: Path) -> None:
-        if p in self.seen or p.parent != self.inbox or not is_candidate(p):
+        process = self.routes.get(p.parent)
+        if p in self.seen or process is None or not is_candidate(p):
             return
+        done, failed = p.parent / "done", p.parent / "failed"
         self.seen.add(p)
         log.info("watch: new file %s - waiting for the copy to finish", p.name)
         if not wait_until_stable(p, self.stable_interval, self.stable_checks):
@@ -89,29 +92,31 @@ class Watcher:
             return
         t0 = time.perf_counter()
         try:
-            self.process(p)
+            process(p)
         except Exception as e:  # noqa: BLE001 - every failure goes to input/failed/ with its log
-            dest = _unique(self.failed / p.name)
-            self.failed.mkdir(parents=True, exist_ok=True)
+            dest = _unique(failed / p.name)
+            failed.mkdir(parents=True, exist_ok=True)
             shutil.move(str(p), dest)
             dest.with_suffix(dest.suffix + ".log").write_text(
                 f"{datetime.now().isoformat(timespec='seconds')}  {p.name} failed: {e}\n\n{traceback.format_exc()}")
-            log.error("watch: %s FAILED (%s) - moved to input/failed/ with a .log", p.name, e)
+            log.error("watch: %s FAILED (%s) - moved to %s/ with a .log", p.name, e, failed)
         else:
-            self.done.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(p), _unique(self.done / p.name))
-            log.info("watch: %s done in %.0fs - original moved to input/done/", p.name, time.perf_counter() - t0)
+            done.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), _unique(done / p.name))
+            log.info("watch: %s done in %.0fs - original moved to %s/", p.name, time.perf_counter() - t0, done)
         finally:
             self.seen.discard(p)
 
     def run(self, stop: Callable[[], bool] = lambda: False) -> None:
-        self.inbox.mkdir(parents=True, exist_ok=True)
-        for p in sorted(self.inbox.iterdir()):   # files dropped while the watcher was down
-            self.q.put(p)
         observer = PollingObserver(timeout=self.poll)
-        observer.schedule(_Handler(self.q), str(self.inbox), recursive=False)
+        for folder in self.routes:
+            folder.mkdir(parents=True, exist_ok=True)
+            for p in sorted(folder.iterdir()):   # files dropped while the watcher was down
+                self.q.put(p)
+            observer.schedule(_Handler(self.q), str(folder), recursive=False)
+            log.info("watch: watching %s", folder)
         observer.start()
-        log.info("watch: watching %s (drop videos here; Ctrl-C to stop)", self.inbox)
+        log.info("watch: drop videos into the folders above; Ctrl-C to stop")
         try:
             while not stop():
                 try:

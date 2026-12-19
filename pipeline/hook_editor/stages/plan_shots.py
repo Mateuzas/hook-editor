@@ -42,6 +42,9 @@ class Broll:
     used: bool = field(default=False)
 
 
+SENTENCE_GAP_S = 0.5     # a pause this long also counts as a sentence break
+
+
 def broll_index(folder: Path, fps: int, frames_of) -> list[Broll]:
     out = []
     if not folder.is_dir():
@@ -62,6 +65,8 @@ def _cut_points(words: list[dict], edl: EDL, beats: list[float], cfg: Config, rn
     min_len = round(MIN_SHOT_S * fps)
     max_len = round(pc.max_shot_s * fps)
     starts = sorted({round(w["start"] * fps) for w in words})
+    sentence = sorted({round(w["start"] * fps) for k, w in enumerate(words) if k and (
+        words[k - 1]["word"].rstrip().endswith((".", "?", "!")) or w["start"] - words[k - 1]["end"] >= SENTENCE_GAP_S)})
     beat_frames = [round(b * fps) for b in beats]
     snap = round(pc.beat_snap_ms / 1000 * fps)
     forced = [j for j in edl.joins if 0 < j < total]
@@ -76,7 +81,12 @@ def _cut_points(words: list[dict], edl: EDL, beats: list[float], cfg: Config, rn
             cut = nxt_forced
         else:
             want = pos + target
-            options = [s for s in starts if pos + min_len <= s <= min(pos + max_len, nxt_forced - min_len)]
+            lo, hi = pos + min_len, min(pos + max_len, nxt_forced - min_len)
+            options = [s for s in starts if lo <= s <= hi]
+            if pc.prefer_sentence_cuts:
+                # between sentences, not too early: from half the target length on
+                calm = [s for s in sentence if max(lo, pos + target // 2) <= s <= hi]
+                options = calm or options
             cut = min(options, key=lambda s: (abs(s - want), s)) if options else min(want, nxt_forced)
             near = [b for b in beat_frames if abs(b - cut) <= snap and pos + min_len <= b <= nxt_forced - min_len]
             if near:
@@ -175,6 +185,8 @@ def _interstitials(words: list[dict], cfg: Config, stills: list[dict], total: in
 def _transitions(cuts: list[int], interstitials: list[dict], cfg: Config, rng) -> list[dict]:
     blocked = [(it["start"] - 10, it["start"] + it["duration"] + 10) for it in interstitials]
     every = cfg.pacing.transition_every
+    if every == 0:
+        return []
     out = []
     countdown = every + int(rng.integers(-2, 3))
     for c in cuts[1:-1]:
@@ -211,7 +223,7 @@ def plan_shots(words: list[dict], edl: EDL, emphasis: dict, beats: list[float], 
             s["zoom"] = 1.0
         s["ken_burns"] = cfg.pacing.ken_burns
 
-    interstitials = _interstitials(words, cfg, stills, total)
+    interstitials = _interstitials(words, cfg, stills, total) if cfg.timeline_card else []
     transitions = _transitions([s["start"] for s in shots] + [total], interstitials, cfg, rng)
     lengths = [(s["end"] - s["start"]) / fps for s in shots]
     return {

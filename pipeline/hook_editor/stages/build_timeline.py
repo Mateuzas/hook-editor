@@ -43,6 +43,79 @@ def build_captions(words: list[dict], emphasis_idx: set[int], fps: int, content_
     return caps
 
 
+SUB_MAX_S = 6.0          # subtitles: longest a cue stays up
+SUB_MIN_S = 1.0          # ...and shortest, when the next cue leaves room
+SUB_PAUSE_S = 0.6        # a pause this long starts a new cue
+SUB_HOLD_S = 0.3         # keep a cue up this long after its last word
+SUB_BRIDGE_S = 0.5       # gaps shorter than this keep the cue up until the next one (no flicker)
+
+
+def wrap_lines(text: str, max_chars: int, max_lines: int) -> str:
+    """Split into at most max_lines lines, as balanced as possible (broadcast subtitle style)."""
+    if len(text) <= max_chars or max_lines == 1:
+        return text
+    words = text.split(" ")
+    best = min(range(1, len(words)), key=lambda k: (
+        max(len(" ".join(words[:k])), len(" ".join(words[k:]))) > max_chars,   # fits first
+        abs(len(" ".join(words[:k])) - len(" ".join(words[k:]))),                  # then balanced
+    ), default=None)
+    if best is None:
+        return text
+    return " ".join(words[:best]) + "\n" + " ".join(words[best:])
+
+
+def subtitle_cues(words: list[dict], max_chars: int, max_lines: int, fps: int, content_end: int) -> list[dict]:
+    """Group words into readable cues: break at sentence ends, pauses, the length limit, or 6 s;
+    commas break a cue that is already half full."""
+    limit = max_chars * max_lines
+    groups: list[list[dict]] = []
+    cur: list[dict] = []
+    for w in words:
+        t = w["word"].strip()
+        if not t:
+            continue
+        if cur:
+            prev = cur[-1]["word"].strip()
+            text_now = " ".join(x["word"].strip() for x in cur)
+            if (len(text_now) + 1 + len(t) > limit
+                    or prev.endswith((".", "?", "!"))
+                    or (prev.endswith((",", ";", ":")) and len(text_now) > limit / 2)
+                    or w["start"] - cur[-1]["end"] >= SUB_PAUSE_S
+                    or w["end"] - cur[0]["start"] > SUB_MAX_S):
+                groups.append(cur)
+                cur = []
+        cur.append(w)
+    if cur:
+        groups.append(cur)
+
+    cues: list[dict] = []
+    for n, g in enumerate(groups):
+        s = max(round(g[0]["start"] * fps), cues[-1]["endFrame"] if cues else 0)
+        nxt = round(groups[n + 1][0]["start"] * fps) if n + 1 < len(groups) else content_end
+        e = round(g[-1]["end"] * fps) + round(SUB_HOLD_S * fps)
+        if nxt - e <= round(SUB_BRIDGE_S * fps):
+            e = nxt
+        e = max(e, s + round(SUB_MIN_S * fps))
+        e = min(e, nxt, content_end)
+        if s >= content_end or e <= s:
+            continue
+        cue = {"text": wrap_lines(" ".join(x["word"].strip() for x in g), max_chars, max_lines),
+               "startFrame": s, "endFrame": e, "emphasis": False}
+        conf = [x["confidence"] for x in g if "confidence" in x]
+        if conf:
+            cue["confidence"] = max(0.0, min(1.0, float(min(conf))))
+        cues.append(cue)
+    return cues
+
+
+def to_srt(cues: list[dict], fps: int) -> str:
+    def ts(frame: int) -> str:
+        ms = round(frame * 1000 / fps)
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+    return "\n".join(f"{i}\n{ts(c['startFrame'])} --> {ts(c['endFrame'])}\n{c['text']}\n"
+                     for i, c in enumerate(cues, 1))
+
+
 def build_timeline(plan: dict, words: list[dict], emphasis: dict, media: dict, cfg: Config,
                    music: str | None, sfx: dict[str, str], focus: dict[str, dict] | None = None,
                    size: tuple[int, int] = (1080, 1920)) -> dict:
@@ -86,7 +159,9 @@ def build_timeline(plan: dict, words: list[dict], emphasis: dict, media: dict, c
         "version": 1, "fps": fps, "width": w, "height": h, "durationFrames": total, "seed": plan["seed"],
         "media": media,
         "shots": shots,
-        "captions": build_captions(words, set(emphasis["word_indices"]), fps, content),
+        "captions": (subtitle_cues(words, cfg.captions.max_chars, cfg.captions.max_lines, fps, content)
+                     if cfg.captions.style == "subtitles"
+                     else build_captions(words, set(emphasis["word_indices"]), fps, content)),
         "interstitials": interstitials,
         "transitions": transitions,
         "audio": {
@@ -108,6 +183,7 @@ def build_timeline(plan: dict, words: list[dict], emphasis: dict, media: dict, c
                 "sizePx": cfg.captions.size_px, "emphasisScale": cfg.captions.emphasis_scale,
                 "positionY": cfg.captions.position_y, "color": cfg.captions.color.upper(),
                 "shadow": cfg.captions.shadow,
+                "mode": cfg.captions.style, "background": cfg.captions.background,
             },
         },
     }

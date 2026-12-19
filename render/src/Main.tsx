@@ -6,6 +6,7 @@ import { TimelineInterstitial } from "./TimelineInterstitial";
 import type { Timeline } from "./timeline/types";
 import { Vignette } from "./Vignette";
 import { WhipTransition } from "./WhipTransition";
+import { Subtitle } from "./Subtitle";
 import { WordCaption } from "./WordCaption";
 
 /** Pure layout of timeline.json: every decision was made by the Python pipeline. */
@@ -37,7 +38,11 @@ export const Main: React.FC<{ timeline: Timeline }> = ({ timeline }) => {
           <TimelineInterstitial it={it} />
         </Sequence>
       ))}
-      <WordCaption captions={captions} interstitials={interstitials} style={style.captions} />
+      {style.captions.mode === "subtitles" ? (
+        <Subtitle captions={captions} style={style.captions} />
+      ) : (
+        <WordCaption captions={captions} interstitials={interstitials} style={style.captions} />
+      )}
       {endCard && (
         <Sequence from={endCard.startFrame} durationInFrames={endCard.durationFrames}>
           <EndCard card={endCard} />

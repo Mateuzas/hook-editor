@@ -165,7 +165,7 @@
         "captions": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["font", "emphasisFont", "sizePx", "emphasisScale", "positionY", "color", "shadow"],
+          "required": ["font", "emphasisFont", "sizePx", "emphasisScale", "positionY", "color", "shadow", "mode", "background"],
           "properties": {
             "font": { "$ref": "#/$defs/path" },
             "emphasisFont": { "$ref": "#/$defs/path" },
@@ -173,7 +173,9 @@
             "emphasisScale": { "type": "number", "minimum": 1 },
             "positionY": { "$ref": "#/$defs/unit" },
             "color": { "$ref": "#/$defs/color" },
-            "shadow": { "type": "boolean" }
+            "shadow": { "type": "boolean" },
+            "mode": { "enum": ["words", "subtitles"], "description": "words: one popping word at a time (hooks). subtitles: 1-2 line cues at positionY = bottom edge (tutorials). Lines are pre-broken with \\n." },
+            "background": { "type": "boolean", "description": "subtitles: dark rounded box behind the text" }
           }
         }
       }

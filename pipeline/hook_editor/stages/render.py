@@ -27,17 +27,28 @@ MUSIC_FADE_IN_S = 0.3
 PEAK_DB = -1.5                          # limiter ceiling
 
 
-def render_video(job_dir: Path, timeline: dict, out: Path) -> None:
-    props = job_dir / "props.json"
+def render_video(job_dir: Path, timeline: dict, out: Path, frames: tuple[int, int] | None = None,
+                 engine: str | None = None) -> str:
+    """Render the picture. Plain timelines (tutorials) take the fast ffmpeg path; returns the engine used."""
+    from .fast_render import eligible, render_fast
+
+    engine = engine or os.environ.get("HOOK_EDITOR_RENDERER") or ("ffmpeg" if eligible(timeline) else "remotion")
+    if engine == "ffmpeg" and frames is None:
+        render_fast(job_dir, timeline, out, lambda rng, path: render_video(job_dir, timeline, path, rng, "remotion"))
+        return "ffmpeg"
+    props = job_dir / f"props_{out.stem}.json"
     props.write_text(json.dumps({"timeline": timeline}))
     concurrency = os.environ.get("HOOK_EDITOR_CONCURRENCY", str(min(6, os.cpu_count() or 2)))
     cmd = ["npx", "remotion", "render", "src/index.ts", "Main", str(out),
            f"--props={props}", f"--public-dir={job_dir}", "--muted", "--codec=h264", "--crf=16",
            "--pixel-format=yuv420p", f"--concurrency={concurrency}", "--log=warn"]
+    if frames:
+        cmd.append(f"--frames={frames[0]}-{frames[1]}")
     res = subprocess.run(cmd, cwd=repo_root() / "render", capture_output=True, text=True)
     if res.returncode != 0:
         tail = "\n".join((res.stderr or res.stdout).strip().splitlines()[-25:])
         raise MediaError(f"Remotion render failed:\n{tail}")
+    return "remotion"
 
 
 def _load_mono(path: Path, tmp: Path) -> np.ndarray:

@@ -18,3 +18,12 @@ def truth() -> dict:
 def fixture_config():
     from hook_editor.config import load_config
     return load_config(ROOT / "tests" / "fixture_config.yaml")
+
+
+def tutorial_config():
+    """config.tutorial.yaml with the fixture's asset folders and vocabulary."""
+    from hook_editor.config import load_config
+    cfg = load_config(ROOT / "config.tutorial.yaml")
+    cfg.vocabulary = ["Novagrip"]
+    cfg.paths.broll, cfg.paths.music, cfg.paths.sfx = "tests/fixtures/broll", "tests/fixtures/music", "tests/fixtures/sfx"
+    return cfg

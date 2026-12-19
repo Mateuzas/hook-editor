@@ -5,7 +5,8 @@ SEED    ?=
 FORCE   ?=
 CONFIG  ?=
 VARIANTS ?=
-ARGS    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE)) $(if $(CONFIG),--config $(CONFIG))
+BASE    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE))
+ARGS    := $(BASE) $(if $(CONFIG),--config $(CONFIG))
 
 .PHONY: help build run watch review render studio render-sample fixture example test test-local clean
 
@@ -18,6 +19,10 @@ build:           ## build the Docker image
 run:             ## edit one video:  make run FILE=input/x.mp4 [SEED=7] [VARIANTS=3] [FORCE=transcribe]
 	@test -n "$(FILE)" || (echo "usage: make run FILE=input/your_video.mp4" && exit 1)
 	$(RUN) hook-editor run "$(FILE)" $(ARGS) $(if $(VARIANTS),--variants $(VARIANTS))
+
+tutorial:        ## edit a long tutorial (subtitles, calm cuts):  make tutorial FILE=input/tutorials/x.mp4
+	@test -n "$(FILE)" || (echo "usage: make tutorial FILE=input/tutorials/your_video.mp4" && exit 1)
+	$(RUN) hook-editor run "$(FILE)" --config $(or $(CONFIG),config.tutorial.yaml) $(BASE) $(if $(VARIANTS),--variants $(VARIANTS))
 
 watch:           ## drop-folder mode: process anything new in input/
 	$(COMPOSE) up --renew-anon-volumes watcher

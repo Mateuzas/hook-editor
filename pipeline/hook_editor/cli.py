@@ -7,7 +7,7 @@ import logging
 import sys
 from pathlib import Path
 
-from .config import ConfigError, load_config
+from .config import ConfigError, config_for, load_config
 from .job import parse_force
 from .schema import TimelineError, load_and_validate
 
@@ -30,7 +30,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
 def cmd_run(args: argparse.Namespace) -> int:
     from .pipeline import run_job
 
-    cfg = load_config(Path(args.config) if args.config else None)
+    cfg = config_for(Path(args.file), Path(args.config) if args.config else None)
     reports = run_job(Path(args.file), cfg, args.force, args.seed, args.variants, args.analyze_only)
     for rep in reports:
         if args.analyze_only:
@@ -68,7 +68,7 @@ def cmd_render(args: argparse.Namespace) -> int:
 def cmd_review(args: argparse.Namespace) -> int:
     from .pipeline import run_job
 
-    cfg = load_config(Path(args.config) if args.config else None)
+    cfg = config_for(Path(args.file), Path(args.config) if args.config else None)
     rep = run_job(Path(args.file), cfg, args.force, args.seed, analyze_only=True)[0]
     print_review(rep["job"])
     return 0
@@ -114,18 +114,24 @@ To fix it before rendering:
 
 
 def cmd_watch(args: argparse.Namespace) -> int:
-    from .job import job_name_for
-    from .paths import input_dir
+    from .config import TUTORIAL_CONFIG
+    from .paths import input_dir, repo_root
     from .pipeline import run_job
     from .watch import Watcher
 
-    def process(video: Path) -> None:
-        cfg = load_config(Path(args.config) if args.config else None)  # re-read: edits apply to the next file
-        for rep in run_job(video, cfg, set(), None, args.variants):
-            print_report(rep)
-        logging.getLogger("hook_editor").info("output: output/%s/", job_name_for(video))
+    def processor(config: Path | None):
+        def process(video: Path) -> None:
+            cfg = load_config(config)  # re-read: edits apply to the next file
+            for rep in run_job(video, cfg, set(), None, args.variants):
+                print_report(rep)
+        return process
 
-    Watcher(input_dir(), process).run()
+    hooks = input_dir()
+    tutorials = hooks / "tutorials"
+    tutorials.mkdir(parents=True, exist_ok=True)
+    Watcher(hooks, processor(Path(args.config) if args.config else None),
+            routes={tutorials: processor(Path(args.tutorial_config) if args.tutorial_config
+                                         else repo_root() / TUTORIAL_CONFIG)}).run()
     return 0
 
 
@@ -165,7 +171,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_render)
 
     sp = sub.add_parser("watch", help="watch input/ and process new files")
-    sp.add_argument("--config", help="use this config file instead of config.yaml")
+    sp.add_argument("--config", help="config for input/ (default config.yaml)")
+    sp.add_argument("--tutorial-config", help="config for input/tutorials/ (default config.tutorial.yaml)")
     sp.add_argument("--variants", type=int, default=1)
     sp.set_defaults(func=cmd_watch)
 

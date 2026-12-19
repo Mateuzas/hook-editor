@@ -69,7 +69,7 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
     edl = EDL.from_json(_read(p("edl.json")))
     words = _read(p("transcript_tight.json"))["words"]
 
-    music = first_file(cfg.resolve(cfg.paths.music), AUDIO_EXTS)
+    music = first_file(cfg.resolve(cfg.paths.music), AUDIO_EXTS) if cfg.audio.music else None
     job.run_stage("beats", "beats.json", lambda out: _write(out, detect_beats(music)),
                   fresh=lambda out: _read(out)["music"] == (music.name if music else None))
     beats = _read(p("beats.json"))
@@ -86,7 +86,10 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
         scenes = detect_scenes(p("proxy.mp4"), fps)
         _write(p("scenes.json"), scenes)
         _write(out, extract_stills(p("proxy.mp4"), scenes, p("stills"), fps))
-    job.run_stage("scenes", "stills.json", _scenes, deps=["normalize.json"])
+    if cfg.timeline_card:   # stills only feed the timeline card
+        job.run_stage("scenes", "stills.json", _scenes, deps=["normalize.json"])
+    elif not p("stills.json").exists():
+        _write(p("stills.json"), [])
     stills = _read(p("stills.json"))
 
     w, h = pr["video"]["display_width"], pr["video"]["display_height"]
@@ -112,7 +115,7 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
 def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str = "",
             render: bool = True) -> dict:
     """Stages 8-12: grade, timeline, render, mix, mux, QA."""
-    from .stages.build_timeline import build_timeline
+    from .stages.build_timeline import build_timeline, subtitle_cues, to_srt
     from .stages.grade import grade_clip
     from .stages.qa import contact_sheet, report
     from .stages.render import mix_audio, mux, render_video
@@ -173,7 +176,7 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
         return {"timeline": first, "timelines": timelines}
 
     stem = job.meta().get("name", job_name_for(video)) + suffix
-    out_dir = output_dir() / stem
+    out_dir = output_dir() / ("tutorials" if cfg.mode == "tutorial" else "") / stem
     out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
     mix_info = mix_audio(p(""), first, a["words"], cfg, p(f"mix{suffix}.wav"))   # same sound in every format
@@ -185,31 +188,35 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
         name = f"{stem}_{tag}"
         final = out_dir / f"{name}.mp4"
         t0 = time.perf_counter()
-        render_video(p(""), timeline, p(f"video{suffix}_{tag}.mp4"))
+        engine = render_video(p(""), timeline, p(f"video{suffix}_{tag}.mp4"))
         mux(p(f"video{suffix}_{tag}.mp4"), p(f"mix{suffix}.wav"), final)
-        log.info("[%s] %-14s done    %.2fs", job.name, f"render {fmt}", time.perf_counter() - t0)
+        log.info("[%s] %-14s done    %.2fs  (%s)", job.name, f"render {fmt}", time.perf_counter() - t0, engine)
         contact_sheet(final, timeline, out_dir / f"{name}_contact.jpg")
         shutil.copyfile(p(f"timeline{suffix}_{tag}.json"), out_dir / f"{name}_timeline.json")
-        rep = {"format": fmt, "use": FORMAT_USE[fmt], **report(final, timeline, a["words"], mix_info)}
+        rep = {"format": fmt, "use": FORMAT_USE[fmt],
+               **report(final, timeline, a["words"], mix_info, hook=cfg.mode == "hook")}
         if timeline["durationFrames"] / fps > cfg.output.max_duration_s:
             rep["warning"] = f"longer than output.max_duration_s ({cfg.output.max_duration_s} s)"
         reports.append(rep)
     _write(out_dir / f"{stem}_qa.json", {"formats": reports})
+    (out_dir / f"{stem}.srt").write_text(to_srt(subtitle_cues(a["words"], cfg.captions.max_chars,
+                                                               cfg.captions.max_lines, fps, plan["total_frames"]), fps))
     return reports
 
 
-def open_job(video: Path, force: set[str]) -> tuple[Path, Job]:
+def open_job(video: Path, force: set[str], mode: str = "hook") -> tuple[Path, Job]:
     video = video if video.is_absolute() else (Path.cwd() / video)
     if not video.is_file():
         raise FileNotFoundError(f"input video not found: {video}")
-    job = Job(job_id_for(video), force=force)
+    # a tutorial edit of the same file is a different job (different cuts, captions, cache)
+    job = Job(job_id_for(video) + ("-tutorial" if mode == "tutorial" else ""), force=force)
     job.write_meta({"source": str(video), "name": job_name_for(video)})
     return video, job
 
 
 def run_job(video: Path, cfg: Config, force: set[str], seed: int | None, variants: int = 1,
             analyze_only: bool = False) -> list[dict]:
-    video, job = open_job(video, force)
+    video, job = open_job(video, force, cfg.mode)
     return _run(video, job, cfg, seed, variants, analyze_only)
 
 

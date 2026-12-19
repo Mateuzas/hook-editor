@@ -21,6 +21,9 @@ make run FILE=input/my_take.mp4  # -> output/my_take/my_take_9x16.mp4, _4x5, _1x
 
 Or leave `make watch` running and just drop files into `input/`.
 
+**Long tutorials** go into `input/tutorials/` instead (or `make tutorial FILE=...`). They get a clean, calm
+edit with subtitles (see [Tutorials](#tutorials)).
+
 Only requirement on the host: **Docker Desktop with at least 8 GB memory** (Settings → Resources).
 
 ## How it works
@@ -84,6 +87,38 @@ different pacing seed (cut points, jitter, transition spacing). `SEED=7` picks o
 ~230 KB, downloaded once) samples the footage 4× a second. Each shot is cropped around the speaker's face, and
 the crop only moves between shots when the face really moved, so the framing stays locked off.
 Turn it off with `reframe.face_aware: false` to get a plain centre crop.
+
+## Tutorials
+
+Long product walkthroughs use a second style, defined in `config.tutorial.yaml`. Any video in
+`input/tutorials/` uses it automatically, via `make watch`, `make run` or `make tutorial`.
+
+| | Hook (`config.yaml`) | Tutorial (`config.tutorial.yaml`) |
+|---|---|---|
+| Captions | one popping word at a time, emphasis glow | 1–2 line subtitles at the bottom (max 42 chars/line), dark box, split at sentences |
+| Pace | a cut every ~0.8 s, beat-snapped | a new framing every ~8 s, **placed between sentences** |
+| Jump cuts | silences and "um"s removed | same (only pauses > 0.7 s), each hidden by a subtle punch-in (1.0 ↔ 1.1) |
+| Effects | whips, timeline card, Ken Burns, vignette, SFX | none: straight cuts, true-to-life colour |
+| Music | ducked bed | off (set `audio.music: true` for a quiet bed) |
+| Formats | all four | 16:9 (add others in `output.formats`) |
+| Output | `output/<name>/` | `output/tutorials/<name>/` |
+
+Every edit (hooks too) also writes **`<name>.srt`**. Upload it to YouTube or Facebook as closed captions:
+it's searchable, and viewers can switch it off or translate it. The burned-in subtitles stay either way.
+
+Product clips work in tutorials too: put them in `assets/broll/` with keywords in the filename
+(`product_grip_closeup.mp4`). When the speaker says one, the clip plays for up to 6 s while the voice continues.
+
+**Speed.** Tutorials don't use any of the hook effects, so they skip the browser renderer. ffmpeg crops,
+cuts and burns in the subtitles directly (libass, same font, size and box), and only the end card goes
+through Remotion. Measured on the M4 for a **5-minute tutorial, from scratch: 4.5 min** (transcribe 83 s,
+normalize 54 s, grade 42 s, render 90 s). So a 20-minute tutorial takes about 18 min, and the watch folder
+handles them one after another. The fast path is picked automatically whenever an edit has no whips, timeline
+card, Ken Burns, vignette or word pops. `HOOK_EDITOR_RENDERER=remotion` forces the browser renderer.
+
+Tips for long recordings: retakes aren't detected. If your friend fluffs a line and says it again, both
+versions stay in, so either cut them in the camera or check `make review` first. Put product and feature
+names in `vocabulary` so the subtitles spell them right.
 
 ## Every social format from one video
 

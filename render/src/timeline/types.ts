@@ -49,7 +49,7 @@ export interface Shot {
   zoom: number;
   kenBurns: number;
   /**
-   * Crop centre in the source frame, normalised 0..1. Used for reframing and punch-in anchor.
+   * Crop centre in the source frame, normalised 0..1 (e.g. the speaker's face). The renderer crops as close to it as the frame edges allow and punches in towards it.
    */
   focus: {
     x: Unit;
@@ -122,5 +122,13 @@ export interface Style {
     positionY: Unit;
     color: Color;
     shadow: boolean;
+    /**
+     * words: one popping word at a time (hooks). subtitles: 1-2 line cues at positionY = bottom edge (tutorials). Lines are pre-broken with \n.
+     */
+    mode: "words" | "subtitles";
+    /**
+     * subtitles: dark rounded box behind the text
+     */
+    background: boolean;
   };
 }

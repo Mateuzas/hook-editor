@@ -8,6 +8,7 @@ from pathlib import Path
 from ..media import ffmpeg, ffprobe
 
 LOW_CONFIDENCE = 0.6
+MAX_TILES = 48
 COLS = 8
 
 
@@ -17,6 +18,8 @@ def contact_sheet(video: Path, timeline: dict, out: Path) -> None:
     if timeline["endCard"]:
         frames.append(timeline["endCard"]["startFrame"] + timeline["endCard"]["durationFrames"] - 5)
     frames = sorted(set(frames))
+    if len(frames) > MAX_TILES:   # long videos: an even sample keeps the sheet (and the filter) small
+        frames = [frames[round(i * (len(frames) - 1) / (MAX_TILES - 1))] for i in range(MAX_TILES)]
     rows = math.ceil(len(frames) / COLS)
     select = "+".join(f"eq(n\\,{f})" for f in frames)
     ffmpeg("-i", str(video), "-vf", f"select='{select}',scale=180:-2,tile={COLS}x{rows}:padding=4:color=white",
@@ -44,7 +47,7 @@ def hook_check(timeline: dict) -> list[str]:
     return warnings
 
 
-def report(video: Path, timeline: dict, words: list[dict], mix_info: dict) -> dict:
+def report(video: Path, timeline: dict, words: list[dict], mix_info: dict, hook: bool = True) -> dict:
     fps = timeline["fps"]
     info = ffprobe(video)
     v = next(s for s in info["streams"] if s["codec_type"] == "video")
@@ -66,5 +69,5 @@ def report(video: Path, timeline: dict, words: list[dict], mix_info: dict) -> di
         "lufs": round(mix_info["lufs"], 1),
         "true_peak_db": round(mix_info["true_peak_db"], 1),
         "low_confidence_words": low,
-        "hook_warnings": hook_check(timeline),
+        "hook_warnings": hook_check(timeline) if hook else [],
     }
