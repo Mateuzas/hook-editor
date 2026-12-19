@@ -27,3 +27,4 @@ __pycache__/
 .venv/
 .DS_Store
 render/out/
+render/public/

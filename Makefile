@@ -5,7 +5,7 @@ SEED    ?=
 FORCE   ?=
 ARGS    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE))
 
-.PHONY: help build run watch review render studio fixture example test test-local clean
+.PHONY: help build run watch review render studio render-sample fixture example test test-local clean
 
 help:            ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -28,8 +28,12 @@ render:          ## re-render a job after editing its artifacts:  make render JO
 	@test -n "$(JOB)" || (echo "usage: make render JOB=<job name from work/>" && exit 1)
 	$(RUN) hook-editor render "$(JOB)" $(ARGS)
 
-studio:          ## Remotion Studio preview at http://localhost:3000
+studio:          ## Remotion Studio (component previews) at http://localhost:3000
+	$(RUN) scripts/prepare_studio.sh
 	$(COMPOSE) --profile studio up --renew-anon-volumes studio
+
+render-sample:   ## render the hand-written sample timeline -> render/out/sample.mp4
+	$(RUN) bash -c "scripts/prepare_studio.sh && cd render && npx remotion render src/index.ts Main out/sample.mp4 --log=warn"
 
 fixture:         ## generate the synthetic test video + b-roll (FORCE=1 to regenerate)
 	$(RUN) bash scripts/make_fixture.sh $(if $(FORCE),--force)

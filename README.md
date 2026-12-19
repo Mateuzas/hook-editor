@@ -114,6 +114,16 @@ Invalid settings fail with a message naming the exact key, e.g. `pacing.punch_in
   Inter ships under the SIL Open Font License (`assets/brand/Inter-OFL-LICENSE.txt`).
 - **Logo:** replace `assets/brand/logo.png` (transparent PNG, roughly square). Set `end_card.background` to the brand colour.
 
+## Renderer (Remotion)
+
+`render/src/` has one component per file: `Shot` (punch-in + Ken Burns), `WordCaption`, `WhipTransition`
+(`@remotion/motion-blur` + directional blur), `TimelineInterstitial`, `EndCard`, `Vignette`, all laid out by `Main`
+from `timeline.json`. `make studio` opens Remotion Studio with a preview of each component, using the
+hand-written `render/fixtures/timeline.sample.json` and fixture media. `make render-sample` renders that sample.
+
+Captions are drawn straight from the pipeline's per-word timings. `@remotion/captions`'
+`createTikTokStyleCaptions` would only regroup words we already have one at a time, so it isn't used.
+
 ## Performance
 
 CPU-only. On an Apple M4 (Docker, 10 cores), the 26 s fixture takes ~1 min of analysis (after the one-time
