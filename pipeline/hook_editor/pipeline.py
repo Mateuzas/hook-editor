@@ -194,6 +194,14 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
     mix_info = mix_audio(p(""), first, a["words"], cfg, p(f"mix{suffix}.wav"))   # same sound in every format
     log.info("[%s] %-14s done    %.2fs", job.name, "mix", time.perf_counter() - t0)
 
+    chapters, meta = [], None
+    if cfg.chapters:
+        from .stages.chapters import find_chapters, write_chapters
+        chapters = find_chapters(a["words"], first["durationFrames"] / fps)
+        if chapters:
+            meta = p(f"chapters{suffix}.ffmeta")
+            write_chapters(chapters, first["durationFrames"] / fps, out_dir / f"{stem}_chapters.txt", meta)
+
     reports = []
     for fmt, timeline in timelines.items():
         tag = format_tag(fmt)
@@ -201,13 +209,14 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
         final = out_dir / f"{name}.mp4"
         t0 = time.perf_counter()
         engine = render_video(p(""), timeline, p(f"video{suffix}_{tag}.mp4"))
-        mux(p(f"video{suffix}_{tag}.mp4"), p(f"mix{suffix}.wav"), final)
+        mux(p(f"video{suffix}_{tag}.mp4"), p(f"mix{suffix}.wav"), final, meta)
         log.info("[%s] %-14s done    %.2fs  (%s)", job.name, f"render {fmt}", time.perf_counter() - t0, engine)
         contact_sheet(final, timeline, out_dir / f"{name}_contact.jpg")
         shutil.copyfile(p(f"timeline{suffix}_{tag}.json"), out_dir / f"{name}_timeline.json")
         rep = {"format": fmt, "use": FORMAT_USE[fmt],
                **report(final, timeline, a["words"], mix_info, hook=cfg.mode == "hook"),
-               "retakes_removed": [r["text"] for r in a["retakes"]]}
+               "retakes_removed": [r["text"] for r in a["retakes"]],
+               "chapters": chapters}
         if timeline["durationFrames"] / fps > cfg.output.max_duration_s:
             rep["warning"] = f"longer than output.max_duration_s ({cfg.output.max_duration_s} s)"
         reports.append(rep)

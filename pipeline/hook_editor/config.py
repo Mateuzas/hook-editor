@@ -144,6 +144,7 @@ class Config(_Strict):
     pacing: PacingCfg = PacingCfg()
     grade: GradeCfg = GradeCfg()
     timeline_card: bool = True
+    chapters: bool = False                         # YouTube chapters from signposts ("First...", "Next...")
     timeline_triggers: list[str] = Field(default_factory=list)
     end_card: EndCardCfg = EndCardCfg()
     audio: AudioCfg = AudioCfg()

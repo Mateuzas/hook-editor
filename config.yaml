@@ -65,6 +65,8 @@ grade:
 reframe:
   face_aware: true        # 16:9 -> 9:16: keep the speaker's face in the crop (else centre crop)
 
+chapters: false           # tutorials only: YouTube chapters from "First... / Next... / Step two..."
+
 timeline_triggers: []     # phrases that should trigger the timeline interstitial, e.g. ["back then"]
 
 end_card:

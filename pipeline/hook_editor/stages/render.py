@@ -127,8 +127,9 @@ def mix_audio(job_dir: Path, timeline: dict, words: list[dict], cfg: Config, out
     return {"lufs": float(final["input_i"]), "true_peak_db": float(final["input_tp"]), "gain_db": round(gain, 2)}
 
 
-def mux(video: Path, audio: Path, out: Path) -> None:
+def mux(video: Path, audio: Path, out: Path, chapters: Path | None = None) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
-    ffmpeg("-i", str(video), "-i", str(audio), "-map", "0:v:0", "-map", "1:a:0",
+    meta = ["-i", str(chapters), "-map_chapters", "2"] if chapters else []
+    ffmpeg("-i", str(video), "-i", str(audio), *meta, "-map", "0:v:0", "-map", "1:a:0",
            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
            "-movflags", "+faststart", str(out), what="final mux")

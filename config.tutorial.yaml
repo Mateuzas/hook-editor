@@ -66,6 +66,7 @@ reframe:
   face_aware: true
 
 timeline_card: false
+chapters: true            # <name>_chapters.txt for the YouTube description + chapters inside the MP4
 timeline_triggers: []
 
 end_card:

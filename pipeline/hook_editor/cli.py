@@ -52,6 +52,9 @@ def print_report(rep: dict) -> None:
         print(f"  WARNING: {rep['warning']}")
     for w in rep.get("hook_warnings", []):
         print(f"  HOOK: {w}")
+    if rep.get("chapters"):
+        print(f"  {'chapters':<15} " + " | ".join(f"{int(c['start']) // 60}:{int(c['start']) % 60:02d} {c['title']}"
+                                                  for c in rep["chapters"]))
     for t in rep.get("retakes_removed", []):
         print(f"  retake cut:     {t!r}")
     for w in rep["low_confidence_words"]:
