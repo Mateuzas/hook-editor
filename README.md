@@ -106,6 +106,14 @@ Invalid settings fail with a message naming the exact key, e.g. `pacing.punch_in
 - **HDR** (HLG / PQ, e.g. iPhone HDR) is detected automatically and tone-mapped to SDR.
 - **10-bit SDR** footage is simply converted to 8-bit for the edit; no settings needed.
 
+## Audio
+
+Voice on top. Music at `audio.music_db`, dipping by `audio.duck_db` wherever the transcript says someone
+is speaking (with short ramps), so you get exactly the configured levels with no compressor pumping.
+Whoosh on whips, ticks on the year counter. The mix gets one static gain to `audio.target_lufs` (−14 LUFS,
+TikTok/Reels level) plus a −1.5 dB peak limiter. ffmpeg's `loudnorm` is not used on the final mix because it
+silently switches to dynamic compression and flattens the ducking.
+
 ## Swapping the look
 
 - **LUT:** replace `assets/luts/film.cube` (ships as a neutral identity LUT, so no colour change) with any
@@ -126,23 +134,18 @@ Captions are drawn straight from the pipeline's per-word timings. `@remotion/cap
 
 ## Performance
 
-CPU-only. On an Apple M4 (Docker, 10 cores), the 26 s fixture takes ~1 min of analysis (after the one-time
-model downloads), ~30 s of grading and ~50 s of Remotion rendering. A full 60 s clip: _measured in Phase 4_.
+CPU-only. Measured on an Apple M4 (Docker Desktop, 10 cores, 8 GB) for a **60 s clip, from scratch**:
 
-## Test fixture
+| Stage | Time |
+|---|---|
+| analysis (normalize, transcribe + align, beats, scenes, plan) | ~45 s |
+| grade (one pass over the footage + used b-roll) | ~60 s |
+| Remotion render (1080×1920) | ~2.5 min |
+| mix + mux | ~6 s |
+| **total** | **~4.5 min** |
 
-`make fixture` generates `tests/fixtures/` (~22 MB, ~2 min, gitignored; `make test` builds it automatically):
-
-- `founder_story.mp4`: a 26 s TTS founder story (piper, `en_US-lessac-medium`) over 6 moving test-pattern
-  "scenes", 1920×1080, with the source timecode and frame number burnt in. It contains years (2019, 2023), "10x",
-  a brand name (Novagrip), "San Francisco", and pauses that should be cut (> 0.35 s) or kept.
-- `truth.json`: **exact per-word timings** taken from piper's phoneme alignments (~12 ms resolution), plus
-  phrases, pauses, scenes, music beats and the entities the pipeline is expected to find.
-- `founder_story_10bit.mov` (HEVC Main10), `no_audio.mp4`, 3 keyword-named b-roll clips, a 120 BPM music bed,
-  `whoosh.wav` and `tick.wav`.
-
-It is fully deterministic: `manifest.json` stores sha256 hashes, and regenerating gives byte-identical files.
-The piper voice is pinned by hash and downloaded once into the `models` volume.
+The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2vec2 aligner) into the
+`models` Docker volume. Re-runs reuse every cached stage. Re-rendering after a transcript edit takes ~3 min.
 
 ## Licensing
 
@@ -166,7 +169,7 @@ The piper voice is pinned by hash and downloaded once into the `models` volume.
 - [x] **Phase 0:** scaffold, Docker, schema, tests
 - [x] **Phase 1:** synthetic test fixture (TTS founder story + b-roll)
 - [x] **Phase 2:** analysis: transcribe, tighten, emphasis, shot planning
-- [ ] **Phase 3:** Remotion renderer components
-- [ ] **Phase 4:** end to end: grade, render, audio mix, QA contact sheet
+- [x] **Phase 3:** Remotion renderer components
+- [x] **Phase 4:** end to end: grade, render, audio mix, QA contact sheet
 - [ ] **Phase 5:** drop-folder watcher, review / re-render flow
 - [ ] **Phase 6:** face-aware reframe, beat snapping, hook check, `--variants`

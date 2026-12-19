@@ -16,7 +16,7 @@ import numpy as np
 import soundfile as sf
 
 from ..config import Config
-from ..media import MediaError, ffmpeg, loudnorm_filter, loudnorm_measure
+from ..media import MediaError, ffmpeg, loudnorm_measure
 from ..paths import repo_root
 
 SR = 48000
@@ -24,6 +24,7 @@ DUCK_PRE_S, DUCK_POST_S = 0.12, 0.30   # duck slightly before speech, recover af
 DUCK_MERGE_S = 0.6                      # stay ducked across short pauses
 RAMP_S = 0.15
 MUSIC_FADE_IN_S = 0.3
+PEAK_DB = -1.5                          # limiter ceiling
 
 
 def render_video(job_dir: Path, timeline: dict, out: Path) -> None:
@@ -102,13 +103,17 @@ def mix_audio(job_dir: Path, timeline: dict, words: list[dict], cfg: Config, out
 
     raw = job_dir / "mix_raw.wav"
     sf.write(str(raw), mix, SR, subtype="FLOAT")
+    # Loudness: one static gain to the target + a peak limiter. (ffmpeg's loudnorm silently
+    # switches to dynamic compression when the gain would clip, which flattens the ducking.)
     target = cfg.audio.target_lufs
     meas = loudnorm_measure(raw, target)
-    ffmpeg("-i", str(raw), "-af", loudnorm_filter(meas, target), "-ar", str(SR), "-c:a", "pcm_s16le",
-           str(out), what="final loudness normalisation")
+    gain = target - float(meas["input_i"])
+    ffmpeg("-i", str(raw), "-af",
+           f"volume={gain:.2f}dB,alimiter=limit={_db(PEAK_DB):.4f}:attack=5:release=60:level=disabled",
+           "-ar", str(SR), "-c:a", "pcm_s16le", str(out), what="final loudness normalisation")
     raw.unlink()
     final = loudnorm_measure(out, target)
-    return {"lufs": float(final["input_i"]), "true_peak_db": float(final["input_tp"])}
+    return {"lufs": float(final["input_i"]), "true_peak_db": float(final["input_tp"]), "gain_db": round(gain, 2)}
 
 
 def mux(video: Path, audio: Path, out: Path) -> None:
