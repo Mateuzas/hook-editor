@@ -31,11 +31,11 @@ render:          ## re-render a job after editing its artifacts:  make render JO
 studio:          ## Remotion Studio preview at http://localhost:3000
 	$(COMPOSE) --profile studio up --renew-anon-volumes studio
 
-fixture:         ## generate the synthetic test video + b-roll
-	$(RUN) bash scripts/make_fixture.sh
+fixture:         ## generate the synthetic test video + b-roll (FORCE=1 to regenerate)
+	$(RUN) bash scripts/make_fixture.sh $(if $(FORCE),--force)
 
-test:            ## run all tests in the container
-	$(RUN) make test-local
+test:            ## run all tests in the container (generates the fixture first if needed)
+	$(RUN) bash -c "scripts/make_fixture.sh && make test-local"
 
 test-local:      ## run all tests on this machine (used inside the container / CI)
 	pytest

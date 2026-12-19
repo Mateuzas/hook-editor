@@ -25,7 +25,7 @@ dependencies = [
 # WhisperX forced alignment: tighter word timestamps, pulls in PyTorch (CPU).
 align = ["whisperx>=3.3"]
 # TTS for the test fixture.
-fixture = ["piper-tts>=1.2"]
+fixture = ["piper-tts[alignment]>=1.9"]
 dev = ["pytest>=8"]
 
 [project.scripts]

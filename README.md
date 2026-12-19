@@ -6,7 +6,7 @@ word-by-word captions with popping emphasis words, fast cuts with punch-ins, a c
 
 Everything runs locally and offline (after the first model download) inside one Docker image.
 
-> **Status:** Phase 0 (scaffold). The pipeline commands exist but the editing stages are not built yet.
+> **Status:** Phase 1 (test fixture). The pipeline commands exist but the editing stages are not built yet.
 > See [Roadmap](#roadmap).
 
 ## Quick start
@@ -116,6 +116,21 @@ Invalid settings fail with a message naming the exact key, e.g. `pacing.punch_in
 
 CPU-only. Expected runtime for a 60 s clip on an Apple M4: _measured in Phase 4_.
 
+## Test fixture
+
+`make fixture` generates `tests/fixtures/` (~22 MB, ~2 min, gitignored; `make test` builds it automatically):
+
+- `founder_story.mp4`: a 26 s TTS founder story (piper, `en_US-lessac-medium`) over 6 moving test-pattern
+  "scenes", 1920×1080, with the source timecode and frame number burnt in. It contains years (2019, 2023), "10x",
+  a brand name (Novagrip), "San Francisco", and pauses that should be cut (> 0.35 s) or kept.
+- `truth.json`: **exact per-word timings** taken from piper's phoneme alignments (~12 ms resolution), plus
+  phrases, pauses, scenes, music beats and the entities the pipeline is expected to find.
+- `founder_story_10bit.mov` (HEVC Main10), `no_audio.mp4`, 3 keyword-named b-roll clips, a 120 BPM music bed,
+  `whoosh.wav` and `tick.wav`.
+
+It is fully deterministic: `manifest.json` stores sha256 hashes, and regenerating gives byte-identical files.
+The piper voice is pinned by hash and downloaded once into the `models` volume.
+
 ## Licensing
 
 - **Remotion** is free for individuals and companies of **up to 3 people**. Larger companies need a
@@ -136,7 +151,7 @@ CPU-only. Expected runtime for a 60 s clip on an Apple M4: _measured in Phase 4_
 ## Roadmap
 
 - [x] **Phase 0:** scaffold, Docker, schema, tests
-- [ ] **Phase 1:** synthetic test fixture (TTS founder story + b-roll)
+- [x] **Phase 1:** synthetic test fixture (TTS founder story + b-roll)
 - [ ] **Phase 2:** analysis: transcribe, tighten, emphasis, shot planning
 - [ ] **Phase 3:** Remotion renderer components
 - [ ] **Phase 4:** end to end: grade, render, audio mix, QA contact sheet
