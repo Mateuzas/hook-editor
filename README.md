@@ -6,8 +6,8 @@ word-by-word captions with popping emphasis words, fast cuts with punch-ins, a c
 
 Everything runs locally and offline (after the first model download) inside one Docker image.
 
-> **Status:** Phase 2 (analysis) done, plus an early end-to-end renderer. `make example` renders the
-> synthetic test video into `output/founder_story_edited.mp4`. Phases 3–6 polish and harden it. The pipeline commands exist but the editing stages are not built yet.
+> **Status:** all phases (0–6) done. `make example` renders the synthetic test video into
+> `output/founder_story_edited.mp4`. The next milestone is tuning on real footage. The pipeline commands exist but the editing stages are not built yet.
 > See [Roadmap](#roadmap).
 
 ## Quick start
@@ -73,7 +73,16 @@ make render JOB=take3-1a2b3c4d       # job id printed by review
 Everything downstream of an edited file is redone automatically. Every job is `work/<file name>-<content hash>`,
 so a new take with the same file name starts fresh.
 
-**A/B hooks.** `make run FILE=... ` with `--variants 3` (or `SEED=7`) gives versions with different pacing.
+**A/B hooks.** `make run FILE=input/x.mp4 VARIANTS=3` renders `x_v1/_v2/_v3_edited.mp4`, each with a
+different pacing seed (cut points, jitter, transition spacing). `SEED=7` picks one seed.
+
+**Hook check.** The QA report (`output/<name>_qa.json`, also printed) warns if the first word starts after
+0.5 s, or if nothing pops in the first 3 s.
+
+**Reframing.** When the footage is wider than the output (16:9 → 9:16), a face detector (OpenCV YuNet,
+~230 KB, downloaded once) samples the footage 4× a second. Each shot is cropped around the speaker's face, and
+the crop only moves between shots when the face really moved, so the framing stays locked off.
+Turn it off with `reframe.face_aware: false` to get a plain centre crop.
 
 ## Folder conventions
 
@@ -113,6 +122,7 @@ All settings live in [`config.yaml`](config.yaml) with comments. The important o
 | `pacing.target_shot_s` | 0.8 | Average shot length |
 | `pacing.punch_in_levels` | `[1.0, 1.15, 1.08, 1.22]` | Zoom levels cycled across consecutive cuts |
 | `pacing.silence_max_gap` | 0.35 | Pauses longer than this are cut out |
+| `reframe.face_aware` | true | 16:9 → 9:16: crop around the speaker's face (YuNet detector) instead of the centre |
 | `grade.*` | | LUT, saturation, contrast, warmth, vignette |
 | `timeline_triggers` | `[]` | Phrases (besides years) that trigger the timeline interstitial |
 | `end_card.*` | | Brand colour, logo, tagline, duration |
@@ -185,6 +195,8 @@ The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2v
 | Brand name transcribed wrong | Add it to `vocabulary` in `config.yaml`, then `FORCE=transcribe` |
 | A word is wrong in the captions | Edit `work/<job>/transcript.json`, then `make render JOB=<job>` |
 | `config.yaml has invalid settings` | The message names the key; fix that line |
+| File landed in `input/failed/` | Read the `.log` next to it; the first line says what to fix |
+| Speaker cut off at the side of the frame | Check `work/<job>/reframe.json`: an empty `track` means no face was found (side profile, very small face). Reframing then falls back to centre |
 
 ## Roadmap
 
@@ -194,4 +206,4 @@ The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2v
 - [x] **Phase 3:** Remotion renderer components
 - [x] **Phase 4:** end to end: grade, render, audio mix, QA contact sheet
 - [x] **Phase 5:** drop-folder watcher, review / re-render flow
-- [ ] **Phase 6:** face-aware reframe, beat snapping, hook check, `--variants`
+- [x] **Phase 6:** face-aware reframe, beat snapping, hook check, `--variants`

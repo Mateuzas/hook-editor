@@ -13,7 +13,7 @@ from .schema import TimelineError, load_and_validate
 
 STAGES = [
     "probe", "normalize", "transcribe", "tighten", "beats", "emphasis",
-    "plan_shots", "grade", "reframe", "build_timeline", "render", "qa",
+    "scenes", "reframe", "plan_shots", "grade", "build_timeline", "render", "qa",
 ]
 
 
@@ -48,6 +48,8 @@ def print_report(rep: dict) -> None:
     print(f"  {'emphasis':<15} {', '.join(rep['emphasis_words'])}")
     if rep.get("warning"):
         print(f"  WARNING: {rep['warning']}")
+    for w in rep.get("hook_warnings", []):
+        print(f"  HOOK: {w}")
     for w in rep["low_confidence_words"]:
         print(f"  check word: {w['word']!r} at {w['at_s']}s (confidence {w['confidence']})")
 

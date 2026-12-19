@@ -4,6 +4,7 @@ RUN     := $(COMPOSE) run --rm editor
 SEED    ?=
 FORCE   ?=
 CONFIG  ?=
+VARIANTS ?=
 ARGS    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE)) $(if $(CONFIG),--config $(CONFIG))
 
 .PHONY: help build run watch review render studio render-sample fixture example test test-local clean
@@ -14,9 +15,9 @@ help:            ## list targets
 build:           ## build the Docker image
 	$(COMPOSE) build
 
-run:             ## edit one video:  make run FILE=input/x.mp4 [SEED=7] [FORCE=transcribe]
+run:             ## edit one video:  make run FILE=input/x.mp4 [SEED=7] [VARIANTS=3] [FORCE=transcribe]
 	@test -n "$(FILE)" || (echo "usage: make run FILE=input/your_video.mp4" && exit 1)
-	$(RUN) hook-editor run "$(FILE)" $(ARGS)
+	$(RUN) hook-editor run "$(FILE)" $(ARGS) $(if $(VARIANTS),--variants $(VARIANTS))
 
 watch:           ## drop-folder mode: process anything new in input/
 	$(COMPOSE) up --renew-anon-volumes watcher

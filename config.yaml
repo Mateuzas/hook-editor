@@ -56,6 +56,9 @@ grade:
   warmth: 0.06
   vignette: true                 # drawn by the renderer so punch-ins don't zoom it away
 
+reframe:
+  face_aware: true        # 16:9 -> 9:16: keep the speaker's face in the crop (else centre crop)
+
 timeline_triggers: []     # phrases that should trigger the timeline interstitial, e.g. ["back then"]
 
 end_card:

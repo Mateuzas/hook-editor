@@ -57,7 +57,7 @@
         "zoom": { "type": "number", "minimum": 1, "maximum": 2 },
         "kenBurns": { "type": "number", "minimum": 0, "maximum": 0.2 },
         "focus": {
-          "description": "Crop centre in the source frame, normalised 0..1. Used for reframing and punch-in anchor.",
+          "description": "Crop centre in the source frame, normalised 0..1 (e.g. the speaker's face). The renderer crops as close to it as the frame edges allow and punches in towards it.",
           "type": "object",
           "additionalProperties": false,
           "required": ["x", "y"],

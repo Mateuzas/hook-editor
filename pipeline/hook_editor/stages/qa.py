@@ -23,6 +23,27 @@ def contact_sheet(video: Path, timeline: dict, out: Path) -> None:
            "-frames:v", "1", "-q:v", "3", str(out), what="contact sheet")
 
 
+HOOK_FIRST_WORD_S = 0.5
+HOOK_EMPHASIS_WITHIN_S = 3.0
+
+
+def hook_check(timeline: dict) -> list[str]:
+    """No-LLM sanity check of the first seconds, where viewers decide to stay or scroll."""
+    fps = timeline["fps"]
+    caps = timeline["captions"]
+    warnings = []
+    if not caps:
+        return ["no captions at all - was any speech recognised?"]
+    first = caps[0]["startFrame"] / fps
+    if first > HOOK_FIRST_WORD_S:
+        warnings.append(f"first word starts at {first:.2f} s (> {HOOK_FIRST_WORD_S} s): start talking "
+                        "immediately - trim the head of the clip or check pacing.silence_max_gap")
+    if not any(c["emphasis"] and c["startFrame"] < HOOK_EMPHASIS_WITHIN_S * fps for c in caps):
+        warnings.append(f"no emphasis word in the first {HOOK_EMPHASIS_WITHIN_S:.0f} s: open with a number, "
+                        "a name or a strong word (or add one to emphasis_words)")
+    return warnings
+
+
 def report(video: Path, timeline: dict, words: list[dict], mix_info: dict) -> dict:
     fps = timeline["fps"]
     info = ffprobe(video)
@@ -45,4 +66,5 @@ def report(video: Path, timeline: dict, words: list[dict], mix_info: dict) -> di
         "lufs": round(mix_info["lufs"], 1),
         "true_peak_db": round(mix_info["true_peak_db"], 1),
         "low_confidence_words": low,
+        "hook_warnings": hook_check(timeline),
     }

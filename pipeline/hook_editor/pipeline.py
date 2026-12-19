@@ -38,6 +38,7 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
     from .stages.normalize import normalize
     from .stages.plan_shots import broll_index, plan_shots
     from .stages.probe import probe
+    from .stages.reframe import reframe
     from .stages.scenes import detect_scenes, extract_stills
     from .stages.tighten import cut_audio, tighten
     from .stages.transcribe import transcribe
@@ -88,6 +89,15 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
     job.run_stage("scenes", "stills.json", _scenes, deps=["normalize.json"])
     stills = _read(p("stills.json"))
 
+    w, h = pr["video"]["display_width"], pr["video"]["display_height"]
+    ow, oh = cfg.output.size
+    needs_crop = abs(w / h - ow / oh) > 0.01
+    want_faces = cfg.reframe.face_aware and needs_crop
+    job.run_stage("reframe", "reframe.json",
+                  lambda out: _write(out, reframe(p("proxy.mp4"), fps, cfg.reframe.face_aware, needs_crop)),
+                  deps=["normalize.json"], fresh=lambda out: _read(out)["face_aware"] == want_faces)
+    track = _read(p("reframe.json"))["track"]
+
     brolls = broll_index(cfg.resolve(cfg.paths.broll), fps, lambda f: duration_frames(f, fps))
 
     def _plan(out: Path) -> None:
@@ -97,7 +107,7 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
                   fresh=lambda out: _read(out)["seed"] == seed)
     plan = _read(p("plan.json"))
     return {"probe": pr, "transcript": transcript, "words": words, "edl": edl, "emphasis": emphasis,
-            "beats": beats, "plan": plan, "music": music, "brolls": brolls}
+            "beats": beats, "plan": plan, "music": music, "brolls": brolls, "face_track": track}
 
 
 def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str = "",
@@ -150,7 +160,9 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
         media[name] = _media_entry(media_dir / "broll" / f"{name}.mp4", f"media/broll/{name}.mp4", fps)
 
     t0 = time.perf_counter()
-    timeline = build_timeline(plan, a["words"], a["emphasis"], media, cfg, music_rel, sfx)
+    from .stages.reframe import shot_focus
+    focus = shot_focus(plan["shots"], a["face_track"])
+    timeline = build_timeline(plan, a["words"], a["emphasis"], media, cfg, music_rel, sfx, focus)
     _write(p(f"timeline{suffix}.json"), timeline)
     log.info("[%s] %-14s done    %.2fs", job.name, "build_timeline", time.perf_counter() - t0)
     if not render:

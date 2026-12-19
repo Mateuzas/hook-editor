@@ -44,7 +44,7 @@ def build_captions(words: list[dict], emphasis_idx: set[int], fps: int, content_
 
 
 def build_timeline(plan: dict, words: list[dict], emphasis: dict, media: dict, cfg: Config,
-                   music: str | None, sfx: dict[str, str]) -> dict:
+                   music: str | None, sfx: dict[str, str], focus: dict[str, dict] | None = None) -> dict:
     fps = cfg.output.fps
     w, h = cfg.output.size
     content = plan["total_frames"]
@@ -56,7 +56,7 @@ def build_timeline(plan: dict, words: list[dict], emphasis: dict, media: dict, c
         "id": s["id"], "startFrame": s["start"], "durationFrames": s["end"] - s["start"],
         "mediaId": s["media"], "sourceStartFrame": s["source_start"], "kind": s["kind"],
         "zoom": s["zoom"], "kenBurns": s["ken_burns"],
-        "focus": {"x": 0.5, "y": 0.4 if s["kind"] == "main" else 0.5},
+        "focus": (focus or {}).get(s["id"], {"x": 0.5, "y": 0.4 if s["kind"] == "main" else 0.5}),
     } for s in plan["shots"]]
 
     interstitials = [{
