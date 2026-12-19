@@ -17,14 +17,34 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+# Every output format: pixel size and where it's meant to be posted.
+FORMATS: dict[str, tuple[int, int]] = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9": (1920, 1080)}
+FORMAT_USE = {
+    "9:16": "TikTok, Instagram Reels & Stories, YouTube Shorts, Facebook Reels, vertical ads",
+    "4:5": "Instagram & Facebook feed posts and feed ads",
+    "1:1": "square feed posts, carousels, LinkedIn / X, square ads",
+    "16:9": "YouTube, Facebook / LinkedIn landscape, website, in-stream ads",
+}
+Format = Literal["9:16", "4:5", "1:1", "16:9"]
+
+
+def format_tag(fmt: str) -> str:
+    return fmt.replace(":", "x")
+
+
 class OutputCfg(_Strict):
-    aspect: Literal["9:16", "16:9"] = "9:16"
+    formats: list[Format] = Field(default_factory=lambda: list(FORMATS), min_length=1)
     fps: Literal[24, 25, 30, 60] = 30
     max_duration_s: float = Field(75, gt=0)
 
+    @field_validator("formats")
+    @classmethod
+    def _dedupe(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(v))
+
     @property
-    def size(self) -> tuple[int, int]:
-        return (1080, 1920) if self.aspect == "9:16" else (1920, 1080)
+    def sizes(self) -> dict[str, tuple[int, int]]:
+        return {f: FORMATS[f] for f in self.formats}
 
 
 class InputCfg(_Strict):

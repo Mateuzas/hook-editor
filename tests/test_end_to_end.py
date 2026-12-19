@@ -35,31 +35,49 @@ def top_level_atoms(path: Path) -> list[str]:
 @pytest.fixture(scope="module")
 def report():
     from hook_editor.pipeline import run_job
-    return run_job(FX / "founder_story.mp4", fixture_config(), set(), None)[0]
+    reports = run_job(FX / "founder_story.mp4", fixture_config(), set(), None)
+    assert [r["format"] for r in reports] == ["9:16", "4:5", "1:1", "16:9"]
+    return reports[0]
+
+
+OUT = ROOT / "output" / "founder_story"
+SIZES = {"9x16": (1080, 1920), "4x5": (1080, 1350), "1x1": (1080, 1080), "16x9": (1920, 1080)}
 
 
 def test_outputs_exist(report):
-    out = ROOT / "output"
-    for suffix in ("_edited.mp4", "_contact.jpg", "_timeline.json", "_qa.json"):
-        assert (out / f"founder_story{suffix}").is_file(), suffix
+    assert (OUT / "founder_story_qa.json").is_file()
+    for tag in SIZES:
+        for suffix in (".mp4", "_contact.jpg", "_timeline.json"):
+            assert (OUT / f"founder_story_{tag}{suffix}").is_file(), tag + suffix
 
 
-def test_phone_compatible(report):
-    path = ROOT / "output" / "founder_story_edited.mp4"
+@pytest.mark.parametrize("tag", SIZES)
+def test_phone_compatible(report, tag):
+    path = OUT / f"founder_story_{tag}.mp4"
     info = ffprobe(path)
     v = next(s for s in info["streams"] if s["codec_type"] == "video")
     a = next(s for s in info["streams"] if s["codec_type"] == "audio")
     assert (v["codec_name"], v["profile"], v["pix_fmt"]) == ("h264", "High", "yuv420p")
-    assert (v["width"], v["height"], v["r_frame_rate"]) == (1080, 1920, "30/1")
+    assert (v["width"], v["height"], v["r_frame_rate"]) == (*SIZES[tag], "30/1")
     assert a["codec_name"] == "aac" and a["sample_rate"] == "48000"
     atoms = top_level_atoms(path)
     assert atoms.index("moov") < atoms.index("mdat"), "faststart: moov must come before mdat"
 
 
 def test_report_and_duration(report):
-    tl = json.loads((ROOT / "output" / "founder_story_timeline.json").read_text())
+    tl = json.loads((OUT / "founder_story_9x16_timeline.json").read_text())
     assert report["duration_s"] == pytest.approx(tl["durationFrames"] / tl["fps"], abs=0.1)
     assert abs(report["avg_shot_s"] - 0.8) <= 0.2
     assert report["interstitials"] == 2 and report["transitions"] >= 1
     assert report["lufs"] == pytest.approx(-14, abs=1.0)
     assert report["true_peak_db"] <= -1.0
+
+
+def test_formats_share_the_edit(report):
+    """Same cuts, captions and sound in every ratio; only the frame size differs."""
+    tls = {t: json.loads((OUT / f"founder_story_{t}_timeline.json").read_text()) for t in SIZES}
+    base = tls["9x16"]
+    for t, tl in tls.items():
+        assert (tl["width"], tl["height"]) == SIZES[t]
+        for key in ("durationFrames", "shots", "captions", "interstitials", "transitions", "audio"):
+            assert tl[key] == base[key], f"{t}: {key} differs"

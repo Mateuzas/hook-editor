@@ -42,6 +42,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def print_report(rep: dict) -> None:
     print(f"\n== {rep['file']}  (job {rep.get('job', '?')}) ==")
+    if rep.get("use"):
+        print(f"  for             {rep['use']}")
     for k in ("duration_s", "video", "cuts", "avg_shot_s", "longest_shot_s", "broll_shots",
               "transitions", "interstitials", "lufs", "true_peak_db"):
         print(f"  {k:<15} {rep[k]}")
@@ -121,7 +123,7 @@ def cmd_watch(args: argparse.Namespace) -> int:
         cfg = load_config(Path(args.config) if args.config else None)  # re-read: edits apply to the next file
         for rep in run_job(video, cfg, set(), None, args.variants):
             print_report(rep)
-        logging.getLogger("hook_editor").info("output: output/%s_edited.mp4", job_name_for(video))
+        logging.getLogger("hook_editor").info("output: output/%s/", job_name_for(video))
 
     Watcher(input_dir(), process).run()
     return 0
@@ -129,8 +131,8 @@ def cmd_watch(args: argparse.Namespace) -> int:
 
 def cmd_check_config(_args: argparse.Namespace) -> int:
     cfg = load_config()
-    w, h = cfg.output.size
-    print(f"config.yaml OK - {cfg.output.aspect} {w}x{h} @ {cfg.output.fps}fps, seed {cfg.seed}")
+    sizes = ", ".join(f"{f} ({w}x{h})" for f, (w, h) in cfg.output.sizes.items())
+    print(f"config.yaml OK - {sizes} @ {cfg.output.fps}fps, seed {cfg.seed}")
     return 0
 
 
@@ -145,7 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--seed", type=int, help="override config seed")
         sp.add_argument("--config", help="use this config file instead of config.yaml")
 
-    sp = sub.add_parser("run", help="full pipeline: input video -> output/<name>_edited.mp4")
+    sp = sub.add_parser("run", help="full pipeline: input video -> output/<name>/<name>_9x16.mp4 (+ every format in config)")
     sp.add_argument("file")
     sp.add_argument("--variants", type=int, default=1, help="render N versions with seeds seed..seed+N-1")
     sp.add_argument("--analyze-only", action="store_true", help="stop after shot planning (stages 1-7)")

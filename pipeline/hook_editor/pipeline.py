@@ -90,8 +90,7 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
     stills = _read(p("stills.json"))
 
     w, h = pr["video"]["display_width"], pr["video"]["display_height"]
-    ow, oh = cfg.output.size
-    needs_crop = abs(w / h - ow / oh) > 0.01
+    needs_crop = any(abs(w / h - ow / oh) > 0.01 for ow, oh in cfg.output.sizes.values())
     want_faces = cfg.reframe.face_aware and needs_crop
     job.run_stage("reframe", "reframe.json",
                   lambda out: _write(out, reframe(p("proxy.mp4"), fps, cfg.reframe.face_aware, needs_crop)),
@@ -159,33 +158,44 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
     for name in sorted(used_broll):
         media[name] = _media_entry(media_dir / "broll" / f"{name}.mp4", f"media/broll/{name}.mp4", fps)
 
-    t0 = time.perf_counter()
+    from .config import FORMAT_USE, format_tag
     from .stages.reframe import shot_focus
-    focus = shot_focus(plan["shots"], a["face_track"])
-    timeline = build_timeline(plan, a["words"], a["emphasis"], media, cfg, music_rel, sfx, focus)
-    _write(p(f"timeline{suffix}.json"), timeline)
+
+    t0 = time.perf_counter()
+    focus = shot_focus(plan["shots"], a["face_track"])   # source coordinates: shared by every format
+    timelines = {}
+    for fmt, size in cfg.output.sizes.items():
+        timelines[fmt] = build_timeline(plan, a["words"], a["emphasis"], media, cfg, music_rel, sfx, focus, size)
+        _write(p(f"timeline{suffix}_{format_tag(fmt)}.json"), timelines[fmt])
     log.info("[%s] %-14s done    %.2fs", job.name, "build_timeline", time.perf_counter() - t0)
+    first = next(iter(timelines.values()))
     if not render:
-        return {"timeline": timeline}
+        return {"timeline": first, "timelines": timelines}
 
     stem = job.meta().get("name", job_name_for(video)) + suffix
-    out_dir = output_dir()
-    final = out_dir / f"{stem}_edited.mp4"
+    out_dir = output_dir() / stem
+    out_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.perf_counter()
-    render_video(p(""), timeline, p(f"video{suffix}.mp4"))
-    log.info("[%s] %-14s done    %.2fs", job.name, "render", time.perf_counter() - t0)
-    t0 = time.perf_counter()
-    mix_info = mix_audio(p(""), timeline, a["words"], cfg, p(f"mix{suffix}.wav"))
-    mux(p(f"video{suffix}.mp4"), p(f"mix{suffix}.wav"), final)
-    log.info("[%s] %-14s done    %.2fs", job.name, "mix+mux", time.perf_counter() - t0)
+    mix_info = mix_audio(p(""), first, a["words"], cfg, p(f"mix{suffix}.wav"))   # same sound in every format
+    log.info("[%s] %-14s done    %.2fs", job.name, "mix", time.perf_counter() - t0)
 
-    contact_sheet(final, timeline, out_dir / f"{stem}_contact.jpg")
-    shutil.copyfile(p(f"timeline{suffix}.json"), out_dir / f"{stem}_timeline.json")
-    rep = report(final, timeline, a["words"], mix_info)
-    if timeline["durationFrames"] / fps > cfg.output.max_duration_s:
-        rep["warning"] = f"longer than output.max_duration_s ({cfg.output.max_duration_s} s)"
-    _write(out_dir / f"{stem}_qa.json", rep)
-    return rep
+    reports = []
+    for fmt, timeline in timelines.items():
+        tag = format_tag(fmt)
+        name = f"{stem}_{tag}"
+        final = out_dir / f"{name}.mp4"
+        t0 = time.perf_counter()
+        render_video(p(""), timeline, p(f"video{suffix}_{tag}.mp4"))
+        mux(p(f"video{suffix}_{tag}.mp4"), p(f"mix{suffix}.wav"), final)
+        log.info("[%s] %-14s done    %.2fs", job.name, f"render {fmt}", time.perf_counter() - t0)
+        contact_sheet(final, timeline, out_dir / f"{name}_contact.jpg")
+        shutil.copyfile(p(f"timeline{suffix}_{tag}.json"), out_dir / f"{name}_timeline.json")
+        rep = {"format": fmt, "use": FORMAT_USE[fmt], **report(final, timeline, a["words"], mix_info)}
+        if timeline["durationFrames"] / fps > cfg.output.max_duration_s:
+            rep["warning"] = f"longer than output.max_duration_s ({cfg.output.max_duration_s} s)"
+        reports.append(rep)
+    _write(out_dir / f"{stem}_qa.json", {"formats": reports})
+    return reports
 
 
 def open_job(video: Path, force: set[str]) -> tuple[Path, Job]:
@@ -225,7 +235,7 @@ def _run(video: Path, job: Job, cfg: Config, seed: int | None, variants: int, an
         if analyze_only:
             reports.append({"job": job.name, "plan_stats": analysis["plan"]["stats"]})
             continue
-        rep = produce(video, cfg, job, s, analysis, suffix="" if variants <= 1 else f"_v{v + 1}")
-        rep["job"] = job.name
-        reports.append(rep)
+        for rep in produce(video, cfg, job, s, analysis, suffix="" if variants <= 1 else f"_v{v + 1}"):
+            rep["job"] = job.name
+            reports.append(rep)
     return reports

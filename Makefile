@@ -40,7 +40,7 @@ render-sample:   ## render the hand-written sample timeline -> render/out/sample
 fixture:         ## generate the synthetic test video + b-roll (FORCE=1 to regenerate)
 	$(RUN) bash scripts/make_fixture.sh $(if $(FORCE),--force)
 
-example:         ## render the synthetic fixture end to end -> output/founder_story_edited.mp4
+example:         ## render the synthetic fixture end to end -> output/founder_story/ (all formats)
 	$(RUN) bash -c "scripts/make_fixture.sh && hook-editor run tests/fixtures/founder_story.mp4 --config tests/fixture_config.yaml"
 
 test:            ## run all tests in the container (generates the fixture first if needed)

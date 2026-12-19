@@ -44,9 +44,10 @@ def build_captions(words: list[dict], emphasis_idx: set[int], fps: int, content_
 
 
 def build_timeline(plan: dict, words: list[dict], emphasis: dict, media: dict, cfg: Config,
-                   music: str | None, sfx: dict[str, str], focus: dict[str, dict] | None = None) -> dict:
+                   music: str | None, sfx: dict[str, str], focus: dict[str, dict] | None = None,
+                   size: tuple[int, int] = (1080, 1920)) -> dict:
     fps = cfg.output.fps
-    w, h = cfg.output.size
+    w, h = size
     content = plan["total_frames"]
     ec = cfg.end_card
     end_frames = round(ec.duration_s * fps) if ec.enabled else 0

@@ -5,7 +5,12 @@
 seed: 42                  # all random choices (jitter, transition spacing, card picks) derive from this
 
 output:
-  aspect: "9:16"          # "9:16" -> 1080x1920, or "16:9" -> 1920x1080
+  # One edit, rendered in every ratio listed (remove the ones you don't need - each adds a render):
+  #   "9:16"  1080x1920  TikTok, Reels, Stories, Shorts, vertical ads
+  #   "4:5"   1080x1350  Instagram / Facebook feed + feed ads
+  #   "1:1"   1080x1080  square posts, LinkedIn / X, square ads
+  #   "16:9"  1920x1080  YouTube, landscape posts, website, in-stream ads
+  formats: ["9:16", "4:5", "1:1", "16:9"]
   fps: 30
   max_duration_s: 75      # warn (don't cut) if exceeded
 

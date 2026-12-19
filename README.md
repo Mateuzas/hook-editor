@@ -1,13 +1,14 @@
 # hook-editor
 
-Drop one raw talking-head video into `input/`, get a finished **founder-story style hook video** in `output/`:
+Drop one raw talking-head video into `input/`, get a finished **founder-story style hook video** in `output/`,
+in every social format at once (9:16, 4:5, 1:1, 16:9). It has:
 word-by-word captions with popping emphasis words, fast cuts with punch-ins, a cinematic grade, an animated
 "timeline" interstitial when a year is mentioned, whip transitions, ducked music and a branded end card.
 
 Everything runs locally and offline (after the first model download) inside one Docker image.
 
 > **Status:** all phases (0–6) done. `make example` renders the synthetic test video into
-> `output/founder_story_edited.mp4`. The next milestone is tuning on real footage. The pipeline commands exist but the editing stages are not built yet.
+> `output/founder_story/`. The next milestone is tuning on real footage.
 > See [Roadmap](#roadmap).
 
 ## Quick start
@@ -15,7 +16,7 @@ Everything runs locally and offline (after the first model download) inside one 
 ```bash
 make build                       # once: builds the Docker image (~7 min, ~5 GB)
 cp ~/my_take.mp4 input/
-make run FILE=input/my_take.mp4  # -> output/my_take_edited.mp4
+make run FILE=input/my_take.mp4  # -> output/my_take/my_take_9x16.mp4, _4x5, _1x1, _16x9
 ```
 
 Or leave `make watch` running and just drop files into `input/`.
@@ -50,7 +51,7 @@ input/video ─► Python pipeline (pipeline/) ──► work/<job>/timeline.jso
 | any of the above + `CONFIG=path.yaml` | Use another config file (or set `HOOK_EDITOR_CONFIG`) |
 | `make studio` | Remotion Studio preview on http://localhost:3000 |
 | `make fixture` | Generate the synthetic test video |
-| `make example` | Render the synthetic test video end to end (`output/founder_story_edited.mp4`) |
+| `make example` | Render the synthetic test video end to end (`output/founder_story/`) |
 | `make test` | All tests (Python + TypeScript) in the container |
 | `make clean` | Empty `work/` and `output/` |
 
@@ -73,16 +74,38 @@ make render JOB=take3-1a2b3c4d       # job id printed by review
 Everything downstream of an edited file is redone automatically. Every job is `work/<file name>-<content hash>`,
 so a new take with the same file name starts fresh.
 
-**A/B hooks.** `make run FILE=input/x.mp4 VARIANTS=3` renders `x_v1/_v2/_v3_edited.mp4`, each with a
+**A/B hooks.** `make run FILE=input/x.mp4 VARIANTS=3` renders `output/x_v1/`, `x_v2/` and `x_v3/`, each with a
 different pacing seed (cut points, jitter, transition spacing). `SEED=7` picks one seed.
 
-**Hook check.** The QA report (`output/<name>_qa.json`, also printed) warns if the first word starts after
+**Hook check.** The QA report (`output/<name>/<name>_qa.json`, also printed) warns if the first word starts after
 0.5 s, or if nothing pops in the first 3 s.
 
 **Reframing.** When the footage is wider than the output (16:9 → 9:16), a face detector (OpenCV YuNet,
 ~230 KB, downloaded once) samples the footage 4× a second. Each shot is cropped around the speaker's face, and
 the crop only moves between shots when the face really moved, so the framing stays locked off.
 Turn it off with `reframe.face_aware: false` to get a plain centre crop.
+
+## Every social format from one video
+
+Each video gets one edit (same cuts, captions, sound and timing) rendered in every ratio listed in
+`output.formats`:
+
+| File | Size | Post it to |
+|---|---|---|
+| `<name>_9x16.mp4` | 1080×1920 | TikTok, Instagram Reels & Stories, YouTube Shorts, Facebook Reels, vertical ads |
+| `<name>_4x5.mp4` | 1080×1350 | Instagram & Facebook feed posts and feed ads |
+| `<name>_1x1.mp4` | 1080×1080 | square posts, carousels, LinkedIn / X, square ads |
+| `<name>_16x9.mp4` | 1920×1080 | YouTube, Facebook / LinkedIn landscape, website, in-stream ads |
+
+All of them land in `output/<name>/` with a contact sheet each and one `<name>_qa.json`. Each ratio is
+cropped around the speaker's face (see Reframing). Captions, the timeline card and the end card scale to the
+frame's short side, and the timeline collage has its own layout for landscape. Analysis and the audio mix run
+once. Only the picture is rendered again for each ratio, so every extra format costs one render (about +40 s
+per 25 s of video). Don't need one? Remove it from `output.formats`.
+
+**Footage tip:** to get all four from one take, shoot **16:9 (landscape) or 4K** and keep the speaker roughly
+centred, with headroom. Landscape footage keeps the 16:9 version uncropped and crops cleanly to vertical. Phone
+footage shot vertically works too, but its 16:9 version is a tight horizontal band from the middle of the frame.
 
 ## Folder conventions
 
@@ -114,7 +137,7 @@ All settings live in [`config.yaml`](config.yaml) with comments. The important o
 | Setting | Default | Meaning |
 |---|---|---|
 | `seed` | 42 | Drives all random choices |
-| `output.aspect` | `9:16` | `9:16` (1080×1920) or `16:9` (1920×1080) |
+| `output.formats` | all four | Which ratios to render: `9:16`, `4:5`, `1:1`, `16:9` (see "Every social format") |
 | `input.input_lut` | `null` | Camera log→Rec.709 LUT, for log footage (see below) |
 | `transcription.model` | `small` | Whisper model size; `medium` is more accurate but slower |
 | `emphasis_words` | `[]` | Words that always pop |
@@ -172,9 +195,10 @@ CPU-only. Measured on an Apple M4 (Docker Desktop, 10 cores, 8 GB) for a **60 s 
 |---|---|
 | analysis (normalize, transcribe + align, beats, scenes, plan) | ~45 s |
 | grade (one pass over the footage + used b-roll) | ~60 s |
-| Remotion render (1080×1920) | ~2.5 min |
+| Remotion render, per format (1080×1920) | ~2.5 min |
 | mix + mux | ~6 s |
-| **total** | **~4.5 min** |
+| **total, one format** | **~4.5 min** |
+| **total, all four formats** | **~11 min** (measured on the 26 s test video: 52 + 39 + 35 + 50 s of rendering) |
 
 The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2vec2 aligner) into the
 `models` Docker volume. Re-runs reuse every cached stage. Re-rendering after a transcript edit takes ~3 min.

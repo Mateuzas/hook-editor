@@ -7,7 +7,7 @@ from hook_editor.config import ConfigError, load_config
 
 def test_repo_config_loads():
     cfg = load_config()
-    assert cfg.output.size == (1080, 1920)
+    assert cfg.output.sizes == {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9": (1920, 1080)}
     assert cfg.pacing.punch_in_levels[0] == 1.0
     assert cfg.resolve(cfg.grade.lut).is_file(), "shipped neutral LUT should exist"
     assert cfg.resolve(cfg.captions.font).is_file(), "shipped Inter font should exist"
@@ -45,5 +45,5 @@ def test_typo_key_rejected(tmp_path: Path):
 
 def test_16x9(tmp_path: Path):
     p = tmp_path / "c.yaml"
-    p.write_text('output:\n  aspect: "16:9"\n')
-    assert load_config(p).output.size == (1920, 1080)
+    p.write_text('output:\n  formats: ["16:9", "16:9"]\n')
+    assert load_config(p).output.sizes == {"16:9": (1920, 1080)}

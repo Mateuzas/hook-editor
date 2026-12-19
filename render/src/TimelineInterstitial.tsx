@@ -5,8 +5,8 @@ import type { Interstitial } from "./timeline/types";
 // Must match COUNTER_FRACTION in pipeline/hook_editor/stages/build_timeline.py (tick SFX timing).
 export const COUNTER_FRACTION = 0.7;
 
-// card layout: centre x/y (% of frame), width (% of frame width), base tilt (deg), depth (px)
-const LAYOUT = [
+// card layout: centre x/y (% of frame), width (% of the frame's short side), base tilt (deg), depth (px)
+const TALL = [
   { x: 27, y: 26, w: 40, r: -7, z: 60 },
   { x: 73, y: 21, w: 34, r: 8, z: -40 },
   { x: 52, y: 41, w: 46, r: -2, z: 120 },
@@ -14,12 +14,27 @@ const LAYOUT = [
   { x: 79, y: 49, w: 32, r: -6, z: 20 },
   { x: 50, y: 13, w: 26, r: 3, z: -120 },
 ];
+// landscape (16:9): spread the collage sideways across the top 55% of the frame
+const WIDE = [
+  { x: 22, y: 29, w: 50, r: -7, z: 60 },
+  { x: 78, y: 25, w: 46, r: 8, z: -40 },
+  { x: 50, y: 33, w: 58, r: -2, z: 120 },
+  { x: 9, y: 44, w: 40, r: 6, z: -80 },
+  { x: 91, y: 44, w: 40, r: -6, z: 20 },
+  { x: 63, y: 16, w: 34, r: 3, z: -120 },
+];
 const DRAW_ORDER = [5, 1, 3, 0, 4, 2]; // back to front
 
 /** Light-grey "timeline" card: floating photo collage, scrolling ruler, year counter. */
 export const TimelineInterstitial: React.FC<{ it: Interstitial }> = ({ it }) => {
   const f = useCurrentFrame();
-  const { fps, width } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
+  const unit = Math.min(width, height);
+  const wide = width > height * 1.2;
+  const LAYOUT = wide ? WIDE : TALL;
+  // squarish frames (1:1, 4:5) have less room above the counter: smaller cards, nudged up
+  const fit = wide ? 1 : Math.min(1, Math.max(0.75, height / width / (16 / 9)));
+  const lift = fit < 1 ? 0.92 : 1;
   const D = it.durationFrames;
   const enter = interpolate(f, [0, 5], [0, 1], { extrapolateRight: "clamp" });
   const exit = interpolate(f, [D - 4, D], [1, 0], { extrapolateLeft: "clamp" });
@@ -40,14 +55,14 @@ export const TimelineInterstitial: React.FC<{ it: Interstitial }> = ({ it }) => 
           const L = LAYOUT[i];
           const s = spring({ frame: f - i * 2, fps, config: { damping: 16, stiffness: 120 } });
           const drift = interpolate(f, [0, D], [-1, 1]);
-          const w = (L.w / 100) * width;
+          const w = (L.w / 100) * unit * fit;
           return (
             <div
               key={i}
               style={{
                 position: "absolute",
                 left: `${L.x}%`,
-                top: `${L.y}%`,
+                top: `${L.y * lift}%`,
                 width: w,
                 height: w * 0.75,
                 transform: [
@@ -78,7 +93,7 @@ export const TimelineInterstitial: React.FC<{ it: Interstitial }> = ({ it }) => 
           width: "100%",
           textAlign: "center",
           fontFamily: EMPHASIS_FONT,
-          fontSize: width * 0.16,
+          fontSize: unit * 0.16,
           letterSpacing: "-0.03em",
           color: "#111",
           fontVariantNumeric: "tabular-nums",
