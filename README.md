@@ -1,14 +1,19 @@
 # hook-editor
 
-Drop one raw talking-head video into `input/`, get a finished **founder-story style hook video** in `output/`,
-in every social format at once (9:16, 4:5, 1:1, 16:9). It has:
-word-by-word captions with popping emphasis words, fast cuts with punch-ins, a cinematic grade, an animated
-"timeline" interstitial when a year is mentioned, whip transitions, ducked music and a branded end card.
+Drop a raw talking-head video into a folder and get a finished edit back. There are two styles:
+
+- **Hooks** (`input/`): short **founder-story style hook videos** in every social format at once
+  (9:16, 4:5, 1:1, 16:9). Word-by-word captions with popping emphasis words, fast cuts with punch-ins, a
+  cinematic grade, an animated "timeline" interstitial when a year is mentioned, whip transitions, ducked
+  music and a branded end card.
+- **Tutorials** (`input/tutorials/`): long product walkthroughs with a clean, calm edit. Subtitles at the
+  bottom, unhurried cuts placed between sentences, silences, "um"s and **retakes** removed, no effects.
 
 Everything runs locally and offline (after the first model download) inside one Docker image.
 
-> **Status:** all phases (0–6) done. `make example` renders the synthetic test video into
-> `output/founder_story/`. The next milestone is tuning on real footage.
+> **Status:** all phases (0–6) done, plus multi-format output, tutorial mode and retake removal.
+> `make example` renders the synthetic test video into `output/founder_story/`. The next milestone is
+> tuning on real footage.
 > See [Roadmap](#roadmap).
 
 ## Quick start
@@ -21,21 +26,22 @@ make run FILE=input/my_take.mp4  # -> output/my_take/my_take_9x16.mp4, _4x5, _1x
 
 Or leave `make watch` running and just drop files into `input/`.
 
-**Long tutorials** go into `input/tutorials/` instead (or `make tutorial FILE=...`). They get a clean, calm
-edit with subtitles (see [Tutorials](#tutorials)).
+**Long tutorials** go into `input/tutorials/` instead (or `make tutorial FILE=input/tutorials/x.mp4`).
+They get the calm edit with subtitles, in `output/tutorials/<name>/` (see [Tutorials](#tutorials)).
 
 Only requirement on the host: **Docker Desktop with at least 8 GB memory** (Settings → Resources).
 
 ## How it works
 
 ```
-input/video ─► Python pipeline (pipeline/) ──► work/<job>/timeline.json ──► Remotion (render/) ──► ffmpeg mix ──► output/
-               probe · normalize · transcribe       the contract,              pure renderer:          voice + ducked
-               tighten · emphasis · plan shots      validated on               no decisions            music + sfx
-               grade · stills                       both sides
+input/video ─► Python pipeline (pipeline/) ──► work/<job>/timeline.json ──► renderer ─────────► ffmpeg mix ──► output/
+               probe · normalize · transcribe       the contract,              Remotion (hooks)   voice + ducked
+               retakes · tighten · emphasis         validated on               or ffmpeg fast     music + sfx
+               plan shots · grade · stills          both sides                 path (tutorials)
 ```
 
-- **Python decides**, **Remotion draws**. The only thing passed between them is `timeline.json`,
+- **Python decides**, **the renderer draws**. Hooks are drawn by Remotion (React, frame by frame). Plain
+  edits (tutorials) take a fast ffmpeg path that produces the same picture (see [Tutorials](#tutorials)). The only thing passed between them is `timeline.json`,
   defined by [`timeline.schema.json`](timeline.schema.json) and validated by both
   `pipeline/hook_editor/schema.py` and `render/src/timeline/validate.ts`.
 - Every stage writes an artifact to `work/<job>/` and is **skipped if that artifact exists**. Edit an
@@ -47,10 +53,11 @@ input/video ─► Python pipeline (pipeline/) ──► work/<job>/timeline.jso
 | Command | What it does |
 |---|---|
 | `make build` | Build the Docker image |
-| `make run FILE=input/x.mp4` | Full edit. Options: `SEED=7`, `FORCE=transcribe,plan_shots` |
-| `make watch` | Drop-folder mode: processes new files in `input/`, moves originals to `input/done/` (or `input/failed/` + `.log`) |
-| `make review FILE=input/x.mp4` | Transcribe only and print the transcript with low-confidence words highlighted |
-| `make render JOB=x` | Re-render a job after hand-editing `work/x/transcript.json` / `emphasis.json` |
+| `make run FILE=input/x.mp4` | Full edit. Options: `SEED=7`, `VARIANTS=3`, `FORCE=transcribe,plan_shots`. Files in `input/tutorials/` get the tutorial style |
+| `make tutorial FILE=input/tutorials/x.mp4` | Full edit in the tutorial style (`config.tutorial.yaml`), from any folder |
+| `make watch` | Drop-folder mode: `input/` → hooks, `input/tutorials/` → tutorials. Originals move to `done/` (or `failed/` + `.log`) inside that folder |
+| `make review FILE=input/x.mp4` | Analyse only and print the transcript: low-confidence words, pops, and retakes that will be cut |
+| `make render JOB=x` | Re-render a job after hand-editing `work/x/transcript.json`, `emphasis.json` or `retakes.json` |
 | any of the above + `CONFIG=path.yaml` | Use another config file (or set `HOOK_EDITOR_CONFIG`) |
 | `make studio` | Remotion Studio preview on http://localhost:3000 |
 | `make fixture` | Generate the synthetic test video |
@@ -60,22 +67,24 @@ input/video ─► Python pipeline (pipeline/) ──► work/<job>/timeline.jso
 
 ## Workflows
 
-**Drop folder.** `make watch`, then copy videos into `input/`. Each file is picked up once its size stops
-changing (half-copied files are left alone), edited, and moved to `input/done/`. If it fails, it goes to
-`input/failed/` next to a `.log` that says why. `config.yaml` is re-read for every file.
+**Drop folder.** `make watch`, then copy hooks into `input/` and tutorials into `input/tutorials/`. Each file
+is picked up once its size stops changing (half-copied files are left alone), edited, and moved to `done/`
+inside its folder. If it fails, it goes to `failed/` next to a `.log` that says why. Files are done one at a
+time, in the order they arrive. The config is re-read for every file.
 
 **Check before rendering.**
 
 ```bash
 make review FILE=input/take3.mp4     # transcribes and plans, prints the transcript:
-                                      #   red = low confidence, yellow = will pop
+                                      #   red = low confidence, yellow = will pop, struck out = retake (cut)
 # fix words:     work/<job>/transcript.json  (change "word", or delete an entry)
 # fix emphasis:  work/<job>/emphasis.json    (edit "units" by text, e.g. {"text": "grip"}; set "manual": true)
+# fix retakes:   work/<job>/retakes.json     (delete an entry to keep that take; set "manual": true)
 make render JOB=take3-1a2b3c4d       # job id printed by review
 ```
 
-Everything downstream of an edited file is redone automatically. Every job is `work/<file name>-<content hash>`,
-so a new take with the same file name starts fresh.
+Everything downstream of an edited file is redone automatically. Every job is `work/<file name>-<content hash>`
+(plus `-tutorial` for the tutorial style), so a new take with the same file name starts fresh.
 
 **A/B hooks.** `make run FILE=input/x.mp4 VARIANTS=3` renders `output/x_v1/`, `x_v2/` and `x_v3/`, each with a
 different pacing seed (cut points, jitter, transition spacing). `SEED=7` picks one seed.
@@ -116,9 +125,39 @@ normalize 54 s, grade 42 s, render 90 s). So a 20-minute tutorial takes about 18
 handles them one after another. The fast path is picked automatically whenever an edit has no whips, timeline
 card, Ken Burns, vignette or word pops. `HOOK_EDITOR_RENDERER=remotion` forces the browser renderer.
 
-Tips for long recordings: retakes aren't detected. If your friend fluffs a line and says it again, both
-versions stay in, so either cut them in the camera or check `make review` first. Put product and feature
-names in `vocabulary` so the subtitles spell them right.
+### Retakes
+
+When the speaker fluffs a line and says it again, only the **last take** is kept. There's no need to stop
+the camera, just restart the sentence:
+
+```
+"So first you turn the...  So first you turn the sock inside out."            -> "So first you turn the sock inside out."
+"Press the heel to your foot. Sorry, let me redo that. Press the heel firmly
+ against your foot."                                                         -> "Press the heel firmly against your foot."
+```
+
+A line counts as a retake when one of the next few phrases (within 20 s) **starts the same way, covers at
+least 80% of its words, and then says more**, or repeats it exactly. Anything in between that is only
+"um", "sorry", "let me redo that" and the like goes too.
+
+To avoid cutting real content, it stays cautious:
+- Parallel sentences are kept: "You pull the top up. You pull the tab back." Same with a swapped word:
+  "Press the red button now. Press the blue button now."
+- If real content sits between two similar lines, neither is cut.
+- Punctuation isn't trusted (Whisper sometimes leaves it out), so the decision rests on the words alone.
+
+A missed retake just stays in the video, while a wrong cut would lose information, so when in doubt it keeps
+the take. **Always run `make review` on a long tutorial first.** Cut retakes show struck through, with the
+take that was kept next to each one. To keep one, delete its entry from `work/<job>/retakes.json`. To cut a
+stretch it missed, add `{"start": 61.2, "end": 64.0}` (seconds in the original video). Then set
+`"manual": true` and `make render JOB=<job>`. Each finished edit also lists the retakes it cut in the printed
+report and in `<name>_qa.json`.
+
+Retake removal is on for tutorials (`pacing.remove_retakes: true` in `config.tutorial.yaml`) and off for
+hooks, where repeating a line is often on purpose. Turn it on in `config.yaml` if you film hooks in one long
+take.
+
+**Tip:** put product and feature names in `vocabulary` so the subtitles spell them right.
 
 ## Every social format from one video
 
@@ -145,13 +184,16 @@ footage shot vertically works too, but its 16:9 version is a tight horizontal ba
 ## Folder conventions
 
 ```
-input/            your raw video(s)
+input/            hook videos (drop folder)
+input/tutorials/  long tutorials (drop folder, tutorial style)
+output/           hooks: output/<name>/   tutorials: output/tutorials/<name>/
 assets/broll/     optional extra clips - the FILENAME is the keywords
 assets/music/     optional licensed music track (first file is used)
 assets/sfx/       optional whoosh.wav, tick.wav
 assets/brand/     logo.png (transparent), Inter-Medium.ttf, Inter-Bold.ttf
 assets/luts/      film.cube (creative LUT) and optionally your camera's log->Rec.709 LUT
-config.yaml       every style setting
+config.yaml           every hook style setting
+config.tutorial.yaml  the tutorial style (same keys, complete on its own)
 ```
 
 **B-roll filenames are keywords.** Words are split on `_`, `-` and spaces. When the speaker says one of them,
@@ -167,23 +209,37 @@ Tip: 5–10 short b-roll clips make a big difference. One talking-head take on i
 
 ## Config reference
 
-All settings live in [`config.yaml`](config.yaml) with comments. The important ones:
+All settings live in [`config.yaml`](config.yaml) (hooks) and [`config.tutorial.yaml`](config.tutorial.yaml)
+(tutorials), with comments. Both files use the same keys. The important ones (default = hook / tutorial):
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `mode` | `hook` / `tutorial` | Tutorial jobs are kept apart (`-tutorial` job id, `output/tutorials/`) and skip the hook check |
 | `seed` | 42 | Drives all random choices |
-| `output.formats` | all four | Which ratios to render: `9:16`, `4:5`, `1:1`, `16:9` (see "Every social format") |
+| `output.formats` | all four / `16:9` | Which ratios to render: `9:16`, `4:5`, `1:1`, `16:9` (see "Every social format") |
+| `output.max_duration_s` | 75 / 3600 | Warn (never cut) when the edit is longer |
 | `input.input_lut` | `null` | Camera log→Rec.709 LUT, for log footage (see below) |
+| `input.proxy_max_side` | 3840 / 2560 | Resolution cap of the working copy. Lower = faster; vertical crops from 16:9 need 3840 |
+| `captions.style` | `words` / `subtitles` | Popping single words, or 1–2 line subtitles |
+| `captions.max_chars`, `max_lines` | 42, 2 | Subtitle line length and lines per cue |
+| `captions.background` | false / true | Dark box behind subtitles |
+| `captions.size_px`, `position_y` | 64, 0.5 / 46, 0.92 | Text size; vertical position (for subtitles: the bottom edge) |
 | `transcription.model` | `small` | Whisper model size; `medium` is more accurate but slower |
 | `emphasis_words` | `[]` | Words that always pop |
 | `vocabulary` | `[]` | Brand names / spellings the transcriber should get right |
 | `pacing.target_shot_s` | 0.8 | Average shot length |
 | `pacing.punch_in_levels` | `[1.0, 1.15, 1.08, 1.22]` | Zoom levels cycled across consecutive cuts |
-| `pacing.silence_max_gap` | 0.35 | Pauses longer than this are cut out |
+| `pacing.silence_max_gap` | 0.35 / 0.7 | Pauses longer than this are cut out |
+| `pacing.remove_fillers` | true | Cut "um", "uh", ... |
+| `pacing.remove_retakes` | false / true | Keep only the last take of a restarted line (see Retakes) |
+| `pacing.prefer_sentence_cuts` | false / true | Place cuts between sentences when one is in range |
+| `pacing.transition_every` | 6 / 0 | Whip roughly every N cuts; 0 = straight cuts only |
 | `reframe.face_aware` | true | 16:9 → 9:16: crop around the speaker's face (YuNet detector) instead of the centre |
 | `grade.*` | | LUT, saturation, contrast, warmth, vignette |
+| `timeline_card` | true / false | The animated year counter when a year is mentioned |
 | `timeline_triggers` | `[]` | Phrases (besides years) that trigger the timeline interstitial |
 | `end_card.*` | | Brand colour, logo, tagline, duration |
+| `audio.music` | true / false | Music bed from `assets/music/` |
 | `audio.*` | | Music level, ducking depth, SFX on/off, loudness target |
 
 Invalid settings fail with a message naming the exact key, e.g. `pacing.punch_in_levels: every level must be between 1.0 and 2.0`.
@@ -219,6 +275,10 @@ silently switches to dynamic compression and flattens the ducking.
 from `timeline.json`. `make studio` opens Remotion Studio with a preview of each component, using the
 hand-written `render/fixtures/timeline.sample.json` and fixture media. `make render-sample` renders that sample.
 
+Tutorial subtitles are drawn by `Subtitle.tsx`. The fast ffmpeg path
+([`stages/fast_render.py`](pipeline/hook_editor/stages/fast_render.py)) draws the same thing with libass: the
+crop maths mirrors `crop.ts`, and the font, size, box and position match. It uses Remotion only for the end card.
+
 Captions are drawn straight from the pipeline's per-word timings. `@remotion/captions`'
 `createTikTokStyleCaptions` would only regroup words we already have one at a time, so it isn't used.
 
@@ -234,6 +294,9 @@ CPU-only. Measured on an Apple M4 (Docker Desktop, 10 cores, 8 GB) for a **60 s 
 | mix + mux | ~6 s |
 | **total, one format** | **~4.5 min** |
 | **total, all four formats** | **~11 min** (measured on the 26 s test video: 52 + 39 + 35 + 50 s of rendering) |
+
+Tutorials (16:9, fast ffmpeg render), **5-minute video from scratch: ~4.5 min**: normalize 54 s, transcribe 83 s,
+grade 42 s, render 90 s, mix 6 s. That's roughly real time, so a 20-minute tutorial takes ~18 min.
 
 The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2vec2 aligner) into the
 `models` Docker volume. Re-runs reuse every cached stage. Re-rendering after a transcript edit takes ~3 min.
@@ -255,6 +318,9 @@ The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2v
 | A word is wrong in the captions | Edit `work/<job>/transcript.json`, then `make render JOB=<job>` |
 | `config.yaml has invalid settings` | The message names the key; fix that line |
 | File landed in `input/failed/` | Read the `.log` next to it; the first line says what to fix |
+| A sentence I wanted was cut as a "retake" | `make review` shows it struck through. Delete its entry in `work/<job>/retakes.json`, set `"manual": true`, `make render JOB=<job>` |
+| A fluffed line is still in the tutorial | It didn't look enough like the retry (e.g. a different opening). Add `{"start": .., "end": ..}` (seconds) to `retakes.json`, set `"manual": true` and re-render |
+| Subtitles misspell a product name | Add it to `vocabulary` in `config.tutorial.yaml`, then `FORCE=transcribe` |
 | Speaker cut off at the side of the frame | Check `work/<job>/reframe.json`: an empty `track` means no face was found (side profile, very small face). Reframing then falls back to centre |
 
 ## Roadmap
@@ -266,3 +332,8 @@ The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2v
 - [x] **Phase 4:** end to end: grade, render, audio mix, QA contact sheet
 - [x] **Phase 5:** drop-folder watcher, review / re-render flow
 - [x] **Phase 6:** face-aware reframe, beat snapping, hook check, `--variants`
+- [x] Every social format from one edit (9:16, 4:5, 1:1, 16:9)
+- [x] Tutorial mode: subtitles + `.srt`, calm sentence-aligned cuts, fast ffmpeg render
+- [x] Retake removal (last take wins), checkable in `make review`
+- [ ] Tune on real footage (caption size, pacing, log LUT for the friend's camera)
+- [ ] Ideas: chapter markers for YouTube from topic changes; vertical highlight clips cut from a tutorial

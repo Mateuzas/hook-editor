@@ -85,6 +85,7 @@ class PacingCfg(_Strict):
     beat_snap_ms: float = Field(120, ge=0)
     silence_max_gap: float = Field(0.35, gt=0)
     remove_fillers: bool = True
+    remove_retakes: bool = False                   # keep only the last attempt of a restarted line
 
     @field_validator("punch_in_levels")
     @classmethod
@@ -164,6 +165,13 @@ TUTORIAL_CONFIG = "config.tutorial.yaml"
 def config_for(video: Path, explicit: Path | None = None) -> Config:
     """Explicit --config wins; videos in a `tutorials` folder use config.tutorial.yaml; else config.yaml."""
     if explicit is None and video.parent.name == "tutorials":
+        return load_config(repo_root() / TUTORIAL_CONFIG)
+    return load_config(explicit)
+
+
+def config_for_job(job_id: str, explicit: Path | None = None) -> Config:
+    """Re-rendering a tutorial job uses the tutorial style unless --config says otherwise."""
+    if explicit is None and job_id.endswith("-tutorial"):
         return load_config(repo_root() / TUTORIAL_CONFIG)
     return load_config(explicit)
 

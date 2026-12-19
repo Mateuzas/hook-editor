@@ -53,6 +53,7 @@ pacing:
   beat_snap_ms: 0
   silence_max_gap: 0.7    # natural pauses stay, dead air goes
   remove_fillers: true
+  remove_retakes: true    # restarted / repeated lines: keep only the last take (check with make review)
 
 grade:
   lut: "assets/luts/film.cube"

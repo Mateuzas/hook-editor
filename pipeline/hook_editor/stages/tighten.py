@@ -23,9 +23,10 @@ def filler_indices(words: list[dict]) -> set[int]:
     return {i for i, w in enumerate(words) if norm(w["word"]) in FILLERS}
 
 
-def tighten(transcript: dict, duration_s: float, cfg: Config) -> tuple[EDL, list[dict], set[int]]:
+def tighten(transcript: dict, duration_s: float, cfg: Config,
+            extra_drop: set[int] | None = None) -> tuple[EDL, list[dict], set[int]]:
     words = transcript["words"]
-    drop = filler_indices(words) if cfg.pacing.remove_fillers else set()
+    drop = (filler_indices(words) if cfg.pacing.remove_fillers else set()) | (extra_drop or set())
     ranges = keep_ranges(words, duration_s, cfg.pacing.silence_max_gap, PAD_S, drop)
     edl = build_edl(ranges, cfg.output.fps)
     return edl, remap_words(words, edl, drop), drop

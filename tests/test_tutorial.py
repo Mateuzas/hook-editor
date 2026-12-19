@@ -35,6 +35,12 @@ def test_folder_picks_the_preset(tmp_path: Path):
     assert config_for(Path("input/tutorials/x.mp4"), explicit).mode == "hook", "--config wins"
 
 
+def test_rerender_of_a_tutorial_job_uses_the_preset():
+    from hook_editor.config import config_for_job
+    assert config_for_job("setup-1a2b3c4d-tutorial").mode == "tutorial"
+    assert config_for_job("take-1a2b3c4d").mode == "hook"
+
+
 def test_wrap_lines_balances_two_lines():
     text = "Now press and hold the button until the light turns blue"
     out = wrap_lines(text, 42, 2)

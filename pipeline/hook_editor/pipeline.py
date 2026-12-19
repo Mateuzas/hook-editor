@@ -40,6 +40,7 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
     from .stages.probe import probe
     from .stages.reframe import reframe
     from .stages.scenes import detect_scenes, extract_stills
+    from .stages.retakes import detect_retakes, retake_indices
     from .stages.tighten import cut_audio, tighten
     from .stages.transcribe import transcribe
 
@@ -59,13 +60,23 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
     if not transcript["words"]:
         raise RuntimeError("No speech found in the video - nothing to edit.")
 
+    want_retakes = cfg.pacing.remove_retakes
+    job.run_stage("retakes", "retakes.json",
+                  lambda out: _write(out, {"manual": False, "enabled": want_retakes,
+                                           "retakes": detect_retakes(transcript["words"]) if want_retakes else []}),
+                  deps=["transcript.json"], fresh=lambda out: _read(out)["enabled"] == want_retakes,
+                  keep=lambda out: bool(_read(out).get("manual")))
+    retakes = _read(p("retakes.json"))["retakes"]
+
     def _tighten(out: Path) -> None:
-        edl, words, dropped = tighten(transcript, pr["duration_s"], cfg)
+        cut = retake_indices(transcript["words"], retakes)
+        edl, words, dropped = tighten(transcript, pr["duration_s"], cfg, cut)
         cut_audio(p("voice.wav"), edl, p("voice_tight.wav"))
         _write(p("transcript_tight.json"), {"language": transcript["language"], "words": words,
-                                            "dropped_fillers": sorted(dropped)})
+                                            "dropped_fillers": sorted(dropped - cut),
+                                            "dropped_retakes": sorted(cut)})
         _write(out, edl.to_json())
-    job.run_stage("tighten", "edl.json", _tighten, deps=["transcript.json"])
+    job.run_stage("tighten", "edl.json", _tighten, deps=["transcript.json", "retakes.json"])
     edl = EDL.from_json(_read(p("edl.json")))
     words = _read(p("transcript_tight.json"))["words"]
 
@@ -109,7 +120,8 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
                   fresh=lambda out: _read(out)["seed"] == seed)
     plan = _read(p("plan.json"))
     return {"probe": pr, "transcript": transcript, "words": words, "edl": edl, "emphasis": emphasis,
-            "beats": beats, "plan": plan, "music": music, "brolls": brolls, "face_track": track}
+            "beats": beats, "plan": plan, "music": music, "brolls": brolls, "face_track": track,
+            "retakes": retakes}
 
 
 def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str = "",
@@ -194,7 +206,8 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
         contact_sheet(final, timeline, out_dir / f"{name}_contact.jpg")
         shutil.copyfile(p(f"timeline{suffix}_{tag}.json"), out_dir / f"{name}_timeline.json")
         rep = {"format": fmt, "use": FORMAT_USE[fmt],
-               **report(final, timeline, a["words"], mix_info, hook=cfg.mode == "hook")}
+               **report(final, timeline, a["words"], mix_info, hook=cfg.mode == "hook"),
+               "retakes_removed": [r["text"] for r in a["retakes"]]}
         if timeline["durationFrames"] / fps > cfg.output.max_duration_s:
             rep["warning"] = f"longer than output.max_duration_s ({cfg.output.max_duration_s} s)"
         reports.append(rep)

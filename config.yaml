@@ -53,6 +53,7 @@ pacing:
   beat_snap_ms: 120       # snap a cut to a music beat when one is this close
   silence_max_gap: 0.35   # silences longer than this (seconds) are cut out
   remove_fillers: true    # drop "um", "uh", ...
+  remove_retakes: false   # true = when a line is restarted, keep only the last take (see README)
 
 grade:
   lut: "assets/luts/film.cube"   # creative LUT (ships as neutral identity - swap for your own)

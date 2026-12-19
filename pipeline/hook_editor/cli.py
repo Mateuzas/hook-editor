@@ -12,7 +12,7 @@ from .job import parse_force
 from .schema import TimelineError, load_and_validate
 
 STAGES = [
-    "probe", "normalize", "transcribe", "tighten", "beats", "emphasis",
+    "probe", "normalize", "transcribe", "retakes", "tighten", "beats", "emphasis",
     "scenes", "reframe", "plan_shots", "grade", "build_timeline", "render", "qa",
 ]
 
@@ -52,14 +52,17 @@ def print_report(rep: dict) -> None:
         print(f"  WARNING: {rep['warning']}")
     for w in rep.get("hook_warnings", []):
         print(f"  HOOK: {w}")
+    for t in rep.get("retakes_removed", []):
+        print(f"  retake cut:     {t!r}")
     for w in rep["low_confidence_words"]:
         print(f"  check word: {w['word']!r} at {w['at_s']}s (confidence {w['confidence']})")
 
 
 def cmd_render(args: argparse.Namespace) -> int:
+    from .config import config_for_job
     from .pipeline import render_existing
 
-    cfg = load_config(Path(args.config) if args.config else None)
+    cfg = config_for_job(args.job, Path(args.config) if args.config else None)
     for rep in render_existing(args.job, cfg, args.force, args.seed):
         print_report(rep)
     return 0
@@ -86,14 +89,19 @@ def print_review(job_id: str) -> None:
     words = json.loads((d / "transcript.json").read_text())["words"]
     tight = json.loads((d / "transcript_tight.json").read_text())["words"]
     emph = json.loads((d / "emphasis.json").read_text())
+    retakes = json.loads((d / "retakes.json").read_text()).get("retakes", []) if (d / "retakes.json").exists() else []
     from .stages.emphasis import resolve_units
+    from .stages.retakes import retake_indices
+    cut = retake_indices(words, retakes)
     pops = {tight[i]["word"] for i in resolve_units(tight, emph.get("units", []))}
     con = Console(highlight=False)
     text = Text()
     low = 0
-    for w in words:
+    for i, w in enumerate(words):
         style = ""
-        if w.get("confidence", 1) < 0.6:
+        if i in cut:
+            style = "dim strike"
+        elif w.get("confidence", 1) < 0.6:
             style, low = "bold red underline", low + 1
         elif w["word"] in pops:
             style = "bold yellow"
@@ -102,14 +110,21 @@ def print_review(job_id: str) -> None:
     con.rule(f"[bold]{job_id}")
     con.print(text)
     con.print()
-    con.print("[bold red underline]red[/] = low confidence (check these), [bold yellow]yellow[/] = pops (emphasis)")
-    con.print(f"{len(words)} words, {low} low-confidence, {len(emph.get('units', []))} emphasis units")
+    con.print("[bold red underline]red[/] = low confidence (check these), [bold yellow]yellow[/] = pops (emphasis), "
+              "[dim strike]struck out[/] = retake, cut")
+    con.print(f"{len(words)} words, {low} low-confidence, {len(emph.get('units', []))} emphasis units, "
+              f"{len(retakes)} retakes cut")
+    for n, r in enumerate(retakes, 1):
+        con.print(f"  retake {n} at {r['start']:.1f}s: [dim strike]{r['text']}[/]  ->  kept: {r['kept']}")
     con.print(f"""
 To fix it before rendering:
   1. Words:    edit [cyan]work/{job_id}/transcript.json[/] - change a "word", or delete an entry to drop it.
   2. Emphasis: edit "units" in [cyan]work/{job_id}/emphasis.json[/] - add {{"text": "grip"}} or remove entries,
                then set [bold]"manual": true[/] so your choice is kept.
-  3. Render:   [bold]make render JOB={job_id}[/]
+  3. Retakes:  in [cyan]work/{job_id}/retakes.json[/] delete an entry to keep that take, or add one
+               ({{"start": 12.3, "end": 15.0}} in seconds of the original video) to cut a stretch;
+               set [bold]"manual": true[/].
+  4. Render:   [bold]make render JOB={job_id}[/]
 """)
 
 
