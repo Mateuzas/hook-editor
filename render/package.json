@@ -1,0 +1,29 @@
+{
+  "name": "hook-editor-render",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Main",
+    "types": "json2ts -i ../timeline.schema.json -o src/timeline/types.ts --no-additionalProperties --bannerComment \"/* Generated from timeline.schema.json by 'npm run types'. Do not edit. */\"",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --noEmit && vitest run"
+  },
+  "dependencies": {
+    "@remotion/captions": "4.0.550",
+    "@remotion/cli": "4.0.550",
+    "@remotion/fonts": "4.0.550",
+    "@remotion/motion-blur": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "ajv": "8.20.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "json-schema-to-typescript": "15.0.4",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

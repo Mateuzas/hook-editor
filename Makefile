@@ -1,0 +1,45 @@
+# hook-editor - everything runs inside Docker so the only host requirement is Docker.
+COMPOSE := docker compose
+RUN     := $(COMPOSE) run --rm editor
+SEED    ?=
+FORCE   ?=
+ARGS    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE))
+
+.PHONY: help build run watch review render studio fixture test test-local clean
+
+help:            ## list targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
+
+build:           ## build the Docker image
+	$(COMPOSE) build
+
+run:             ## edit one video:  make run FILE=input/x.mp4 [SEED=7] [FORCE=transcribe]
+	@test -n "$(FILE)" || (echo "usage: make run FILE=input/your_video.mp4" && exit 1)
+	$(RUN) hook-editor run "$(FILE)" $(ARGS)
+
+watch:           ## drop-folder mode: process anything new in input/
+	$(COMPOSE) up --renew-anon-volumes watcher
+
+review:          ## transcribe + print transcript for hand edits:  make review FILE=input/x.mp4
+	@test -n "$(FILE)" || (echo "usage: make review FILE=input/your_video.mp4" && exit 1)
+	$(RUN) hook-editor review "$(FILE)" $(ARGS)
+
+render:          ## re-render a job after editing its artifacts:  make render JOB=x
+	@test -n "$(JOB)" || (echo "usage: make render JOB=<job name from work/>" && exit 1)
+	$(RUN) hook-editor render "$(JOB)" $(ARGS)
+
+studio:          ## Remotion Studio preview at http://localhost:3000
+	$(COMPOSE) --profile studio up --renew-anon-volumes studio
+
+fixture:         ## generate the synthetic test video + b-roll
+	$(RUN) bash scripts/make_fixture.sh
+
+test:            ## run all tests in the container
+	$(RUN) make test-local
+
+test-local:      ## run all tests on this machine (used inside the container / CI)
+	pytest
+	cd render && npm test
+
+clean:           ## delete work/ and output/ contents (keeps your input/ and assets/)
+	find work output -mindepth 1 ! -name .gitkeep -exec rm -rf {} +

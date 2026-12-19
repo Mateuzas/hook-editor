@@ -1,0 +1,72 @@
+# hook-editor style configuration.
+# Every knob that changes how the edit looks or feels lives here.
+# Paths are relative to the repo root.
+
+seed: 42                  # all random choices (jitter, transition spacing, card picks) derive from this
+
+output:
+  aspect: "9:16"          # "9:16" -> 1080x1920, or "16:9" -> 1920x1080
+  fps: 30
+  max_duration_s: 75      # warn (don't cut) if exceeded
+
+input:
+  # Camera footage shot in log (S-Log3, C-Log, V-Log, N-Log...) looks flat and grey until it is
+  # converted to Rec.709. Put the camera maker's log->709 .cube in assets/luts/ and point here.
+  # Applied BEFORE the creative grade. null = footage is already Rec.709 (phones, most exports).
+  input_lut: null
+  # HDR (PQ/HLG) sources are detected automatically and tone-mapped to SDR in `normalize`.
+  tonemap: "hable"        # hable | mobius | reinhard
+
+transcription:
+  model: "small"          # tiny | base | small | medium | large-v3 (bigger = slower, more accurate)
+  language: null          # null = auto-detect, or e.g. "en", "lt"
+  align: true             # WhisperX forced alignment for tighter word timings (falls back if unavailable)
+
+captions:
+  font: "assets/brand/Inter-Medium.ttf"
+  emphasis_font: "assets/brand/Inter-Bold.ttf"
+  size_px: 64
+  emphasis_scale: 2.4
+  position_y: 0.5         # 0=top, 1=bottom
+  color: "#FFFFFF"
+  shadow: true
+
+emphasis_words: []        # e.g. ["grip", "never", "PILAGIRL"] - always popped, highest priority
+emphasis_max_per_minute: 10
+emphasis_min_gap_s: 3.0
+
+vocabulary: []            # brand names / correct spellings, fed to the transcriber and fixed afterwards
+
+pacing:
+  target_shot_s: 0.8
+  jitter_s: 0.3
+  max_shot_s: 2.5
+  product_hold_s: 2.0     # b-roll with "product" in the filename may hold this long
+  punch_in_levels: [1.00, 1.15, 1.08, 1.22]
+  ken_burns: 0.04         # extra zoom across a shot
+  transition_every: 6     # whip transition roughly every N cuts (randomized +-2)
+  beat_snap_ms: 120       # snap a cut to a music beat when one is this close
+  silence_max_gap: 0.35   # silences longer than this (seconds) are cut out
+  remove_fillers: true    # drop "um", "uh", ...
+
+grade:
+  lut: "assets/luts/film.cube"   # creative LUT (ships as neutral identity - swap for your own)
+  saturation: 0.85
+  contrast: 1.08
+  warmth: 0.06
+  vignette: true                 # drawn by the renderer so punch-ins don't zoom it away
+
+timeline_triggers: []     # phrases that should trigger the timeline interstitial, e.g. ["back then"]
+
+end_card:
+  enabled: true
+  background: "#1F4BFF"
+  logo: "assets/brand/logo.png"
+  tagline: ""
+  duration_s: 2.0
+
+audio:
+  music_db: -18
+  duck_db: -8
+  sfx: true
+  target_lufs: -14

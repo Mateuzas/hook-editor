@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/__pycache__
+**/*.egg-info
+.pytest_cache
+input
+work
+output
+tests/fixtures
+assets/broll
+assets/music
+render/out

@@ -1,0 +1,31 @@
+x-editor: &editor
+  build: .
+  image: hook-editor:latest
+  working_dir: /app
+  volumes:
+    - ./:/app
+    - /app/render/node_modules                  # image's node_modules, not the host's (macOS) ones
+    - models:/models                            # whisper / alignment / TTS models, downloaded once
+  environment:
+    HOOK_EDITOR_ROOT: /app
+
+services:
+  editor:
+    <<: *editor
+    profiles: ["cli"]
+
+  watcher:
+    <<: *editor
+    command: ["hook-editor", "watch"]
+    restart: unless-stopped
+
+  studio:
+    <<: *editor
+    profiles: ["studio"]
+    working_dir: /app/render
+    command: ["npx", "remotion", "studio", "src/index.ts", "--port", "3000", "--no-open"]
+    ports:
+      - "3000:3000"
+
+volumes:
+  models:

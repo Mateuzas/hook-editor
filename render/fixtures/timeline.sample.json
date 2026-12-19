@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "durationFrames": 360,
+  "seed": 42,
+  "media": {
+    "main": { "path": "media/main_graded.mp4", "durationFrames": 900, "width": 1080, "height": 1920 },
+    "broll_product": { "path": "media/broll/product-closeup_socks_grip.mp4", "durationFrames": 150, "width": 1080, "height": 1920 },
+    "broll_office": { "path": "media/broll/office_team_desk.mp4", "durationFrames": 120, "width": 1920, "height": 1080 }
+  },
+  "shots": [
+    { "id": "s01", "startFrame": 0,   "durationFrames": 24, "mediaId": "main",          "sourceStartFrame": 0,   "kind": "main",    "zoom": 1.00, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } },
+    { "id": "s02", "startFrame": 24,  "durationFrames": 30, "mediaId": "main",          "sourceStartFrame": 24,  "kind": "main",    "zoom": 1.15, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } },
+    { "id": "s03", "startFrame": 54,  "durationFrames": 24, "mediaId": "broll_office",  "sourceStartFrame": 30,  "kind": "broll",   "zoom": 1.00, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.5 } },
+    { "id": "s04", "startFrame": 78,  "durationFrames": 27, "mediaId": "main",          "sourceStartFrame": 90,  "kind": "main",    "zoom": 1.08, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } },
+    { "id": "s05", "startFrame": 105, "durationFrames": 60, "mediaId": "broll_product", "sourceStartFrame": 0,   "kind": "product", "zoom": 1.00, "kenBurns": 0.06, "focus": { "x": 0.5, "y": 0.5 } },
+    { "id": "s06", "startFrame": 165, "durationFrames": 24, "mediaId": "main",          "sourceStartFrame": 180, "kind": "main",    "zoom": 1.22, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } },
+    { "id": "s07", "startFrame": 189, "durationFrames": 30, "mediaId": "main",          "sourceStartFrame": 204, "kind": "main",    "zoom": 1.00, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } },
+    { "id": "s08", "startFrame": 219, "durationFrames": 24, "mediaId": "main",          "sourceStartFrame": 240, "kind": "main",    "zoom": 1.15, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } },
+    { "id": "s09", "startFrame": 243, "durationFrames": 27, "mediaId": "main",          "sourceStartFrame": 270, "kind": "main",    "zoom": 1.08, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } },
+    { "id": "s10", "startFrame": 270, "durationFrames": 30, "mediaId": "main",          "sourceStartFrame": 300, "kind": "main",    "zoom": 1.22, "kenBurns": 0.04, "focus": { "x": 0.5, "y": 0.4 } }
+  ],
+  "captions": [
+    { "text": "In",      "startFrame": 2,   "endFrame": 10,  "emphasis": false, "confidence": 0.98 },
+    { "text": "2019",    "startFrame": 10,  "endFrame": 40,  "emphasis": true,  "confidence": 0.95 },
+    { "text": "we",      "startFrame": 42,  "endFrame": 50,  "emphasis": false, "confidence": 0.97 },
+    { "text": "built",   "startFrame": 50,  "endFrame": 62,  "emphasis": false, "confidence": 0.96 },
+    { "text": "a",       "startFrame": 62,  "endFrame": 66,  "emphasis": false, "confidence": 0.90 },
+    { "text": "sock",    "startFrame": 66,  "endFrame": 82,  "emphasis": false, "confidence": 0.93 },
+    { "text": "that",    "startFrame": 82,  "endFrame": 92,  "emphasis": false, "confidence": 0.97 },
+    { "text": "grips",   "startFrame": 92,  "endFrame": 120, "emphasis": true,  "confidence": 0.88 },
+    { "text": "10x",     "startFrame": 168, "endFrame": 196, "emphasis": true,  "confidence": 0.81 },
+    { "text": "better",  "startFrame": 196, "endFrame": 214, "emphasis": false, "confidence": 0.97 },
+    { "text": "than",    "startFrame": 214, "endFrame": 224, "emphasis": false, "confidence": 0.98 },
+    { "text": "anything", "startFrame": 224, "endFrame": 246, "emphasis": false, "confidence": 0.97 },
+    { "text": "else.",   "startFrame": 246, "endFrame": 270, "emphasis": false, "confidence": 0.96 }
+  ],
+  "interstitials": [
+    { "type": "timeline", "startFrame": 10, "durationFrames": 54, "fromYear": 2009, "toYear": 2019,
+      "cards": ["stills/card_01.jpg", "stills/card_02.jpg", "stills/card_03.jpg", "stills/card_04.jpg"] }
+  ],
+  "transitions": [
+    { "type": "whip", "atFrame": 105, "durationFrames": 8, "direction": "left" },
+    { "type": "whip", "atFrame": 243, "durationFrames": 6, "direction": "up" }
+  ],
+  "audio": {
+    "voice": { "path": "voice_tight.wav" },
+    "music": { "path": "media/music.mp3", "gainDb": -18, "duckDb": -8, "fadeOutFrames": 45 },
+    "sfx": [
+      { "kind": "tick",   "path": "media/sfx/tick.wav",   "atFrame": 12,  "gainDb": -12 },
+      { "kind": "whoosh", "path": "media/sfx/whoosh.wav", "atFrame": 101, "gainDb": -6 },
+      { "kind": "whoosh", "path": "media/sfx/whoosh.wav", "atFrame": 240, "gainDb": -6 }
+    ]
+  },
+  "endCard": { "startFrame": 300, "durationFrames": 60, "background": "#1F4BFF", "logo": "media/brand/logo.png", "tagline": "Grip that never quits." },
+  "style": {
+    "vignette": true,
+    "captions": {
+      "font": "media/brand/Inter-Medium.ttf",
+      "emphasisFont": "media/brand/Inter-Bold.ttf",
+      "sizePx": 64,
+      "emphasisScale": 2.4,
+      "positionY": 0.5,
+      "color": "#FFFFFF",
+      "shadow": true
+    }
+  }
+}

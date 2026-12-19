@@ -1,0 +1,29 @@
+# user media and generated files
+input/*
+!input/.gitkeep
+!input/done/
+!input/failed/
+input/done/*
+input/failed/*
+!input/done/.gitkeep
+!input/failed/.gitkeep
+work/*
+!work/.gitkeep
+output/*
+!output/.gitkeep
+assets/broll/*
+!assets/broll/.gitkeep
+assets/music/*
+!assets/music/.gitkeep
+assets/sfx/*
+!assets/sfx/.gitkeep
+tests/fixtures/
+
+# tooling
+node_modules/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+.DS_Store
+render/out/
