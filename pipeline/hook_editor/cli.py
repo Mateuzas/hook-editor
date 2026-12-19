@@ -34,6 +34,31 @@ def cmd_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_run(args: argparse.Namespace) -> int:
+    from .pipeline import run_job
+
+    cfg = load_config(Path(args.config) if args.config else None)
+    reports = run_job(Path(args.file), cfg, args.force, args.seed, args.variants, args.analyze_only)
+    for rep in reports:
+        if args.analyze_only:
+            print(f"analysis done: work/{rep['job']}/  {rep['plan_stats']}")
+        else:
+            print_report(rep)
+    return 0
+
+
+def print_report(rep: dict) -> None:
+    print(f"\n== {rep['file']} ==")
+    for k in ("duration_s", "video", "cuts", "avg_shot_s", "longest_shot_s", "broll_shots",
+              "transitions", "interstitials", "lufs", "true_peak_db"):
+        print(f"  {k:<15} {rep[k]}")
+    print(f"  {'emphasis':<15} {', '.join(rep['emphasis_words'])}")
+    if rep.get("warning"):
+        print(f"  WARNING: {rep['warning']}")
+    for w in rep["low_confidence_words"]:
+        print(f"  check word: {w['word']!r} at {w['at_s']}s (confidence {w['confidence']})")
+
+
 def cmd_check_config(_args: argparse.Namespace) -> int:
     cfg = load_config()
     w, h = cfg.output.size
@@ -50,12 +75,14 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--force", action="append", metavar="STAGE",
                         help=f"redo a stage even if cached (repeatable or comma list; 'all'). Stages: {', '.join(STAGES)}")
         sp.add_argument("--seed", type=int, help="override config seed")
+        sp.add_argument("--config", help="use this config file instead of config.yaml")
 
     sp = sub.add_parser("run", help="full pipeline: input video -> output/<name>_edited.mp4")
     sp.add_argument("file")
-    sp.add_argument("--variants", type=int, default=1)
+    sp.add_argument("--variants", type=int, default=1, help="render N versions with seeds seed..seed+N-1")
+    sp.add_argument("--analyze-only", action="store_true", help="stop after shot planning (stages 1-7)")
     job_opts(sp)
-    sp.set_defaults(func=_not_yet(4))
+    sp.set_defaults(func=cmd_run)
 
     sp = sub.add_parser("review", help="transcribe and print the transcript for hand edits")
     sp.add_argument("file")
@@ -90,8 +117,13 @@ def main(argv: list[str] | None = None) -> int:
         args.force = parse_force(args.force)
     try:
         return args.func(args)
-    except ConfigError as e:
+    except (ConfigError, FileNotFoundError) as e:
         print(e, file=sys.stderr)
+        return 1
+    except Exception as e:  # stage errors carry a message that says what to fix
+        if args.verbose:
+            raise
+        print(f"error: {e}", file=sys.stderr)
         return 1
 
 

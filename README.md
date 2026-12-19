@@ -6,7 +6,7 @@ word-by-word captions with popping emphasis words, fast cuts with punch-ins, a c
 
 Everything runs locally and offline (after the first model download) inside one Docker image.
 
-> **Status:** Phase 1 (test fixture). The pipeline commands exist but the editing stages are not built yet.
+> **Status:** Phase 2 (analysis). The pipeline commands exist but the editing stages are not built yet.
 > See [Roadmap](#roadmap).
 
 ## Quick start
@@ -152,7 +152,7 @@ The piper voice is pinned by hash and downloaded once into the `models` volume.
 
 - [x] **Phase 0:** scaffold, Docker, schema, tests
 - [x] **Phase 1:** synthetic test fixture (TTS founder story + b-roll)
-- [ ] **Phase 2:** analysis: transcribe, tighten, emphasis, shot planning
+- [x] **Phase 2:** analysis: transcribe, tighten, emphasis, shot planning
 - [ ] **Phase 3:** Remotion renderer components
 - [ ] **Phase 4:** end to end: grade, render, audio mix, QA contact sheet
 - [ ] **Phase 5:** drop-folder watcher, review / re-render flow

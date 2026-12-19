@@ -26,7 +26,8 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HOME=/models/huggingface \
     TORCH_HOME=/models/torch \
     XDG_CACHE_HOME=/models/cache \
-    HOOK_EDITOR_ROOT=/app
+    HOOK_EDITOR_ROOT=/app \
+    TQDM_DISABLE=1
 
 WORKDIR /app
 

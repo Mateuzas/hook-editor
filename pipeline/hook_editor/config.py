@@ -92,6 +92,12 @@ class AudioCfg(_Strict):
     target_lufs: float = Field(-14, le=0)
 
 
+class PathsCfg(_Strict):
+    broll: str = "assets/broll"
+    music: str = "assets/music"
+    sfx: str = "assets/sfx"
+
+
 class Config(_Strict):
     seed: int = 42
     output: OutputCfg = OutputCfg()
@@ -107,6 +113,7 @@ class Config(_Strict):
     timeline_triggers: list[str] = Field(default_factory=list)
     end_card: EndCardCfg = EndCardCfg()
     audio: AudioCfg = AudioCfg()
+    paths: PathsCfg = PathsCfg()
 
     def resolve(self, rel: str | None) -> Path | None:
         """Turn a repo-relative config path into an absolute one."""

@@ -1,0 +1,8 @@
+# Config used by tests and the example render: the repo defaults plus fixture-specific settings.
+vocabulary: ["Novagrip"]
+end_card:
+  tagline: "Grip that never quits."
+paths:
+  broll: tests/fixtures/broll
+  music: tests/fixtures/music
+  sfx: tests/fixtures/sfx

@@ -36,12 +36,23 @@ class Job:
     def path(self, artifact: str) -> Path:
         return self.dir / artifact
 
-    def run_stage(self, name: str, artifact: str, fn: Callable[[Path], None]) -> Path:
-        """Run `fn(out_path)` unless `artifact` already exists (and the stage isn't forced)."""
+    def run_stage(self, name: str, artifact: str, fn: Callable[[Path], None],
+                  deps: Iterable[str] = (), fresh: Callable[[Path], bool] | None = None) -> Path:
+        """Run `fn(out_path)` unless `artifact` is up to date.
+
+        Up to date = it exists, the stage isn't forced, no dependency artifact is newer
+        (so hand-editing transcript.json re-runs everything downstream), and `fresh(out)`
+        (if given) agrees - e.g. the plan was made with the current seed.
+        """
         out = self.path(artifact)
-        if out.exists() and name not in self.force and "all" not in self.force:
+        forced = name in self.force or "all" in self.force
+        stale = [d for d in deps if self.path(d).exists() and out.exists()
+                 and self.path(d).stat().st_mtime > out.stat().st_mtime]
+        if out.exists() and not forced and not stale and (fresh is None or fresh(out)):
             log.info("[%s] %-14s cached  (%s)", self.name, name, artifact)
             return out
+        if stale:
+            log.info("[%s] %-14s rerun   (%s changed)", self.name, name, ", ".join(stale))
         self.dir.mkdir(parents=True, exist_ok=True)
         t0 = time.perf_counter()
         fn(out)
