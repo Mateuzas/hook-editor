@@ -3,7 +3,8 @@ COMPOSE := docker compose
 RUN     := $(COMPOSE) run --rm editor
 SEED    ?=
 FORCE   ?=
-ARGS    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE))
+CONFIG  ?=
+ARGS    := $(if $(SEED),--seed $(SEED)) $(if $(FORCE),--force $(FORCE)) $(if $(CONFIG),--config $(CONFIG))
 
 .PHONY: help build run watch review render studio render-sample fixture example test test-local clean
 

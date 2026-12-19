@@ -8,6 +8,7 @@ x-editor: &editor
     - models:/models                            # whisper / alignment / TTS models, downloaded once
   environment:
     HOOK_EDITOR_ROOT: /app
+    HOOK_EDITOR_CONFIG: ${HOOK_EDITOR_CONFIG:-}
 
 services:
   editor:

@@ -6,6 +6,8 @@ fast and a hand-edited artifact (e.g. transcript.json) is used as-is. `force` re
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import re
 import time
@@ -19,8 +21,22 @@ log = logging.getLogger("hook_editor")
 
 
 def job_name_for(video: Path) -> str:
-    """Stable, filesystem-safe job name from the input file name."""
+    """Filesystem-safe name from the input file name (used for output file names)."""
     return re.sub(r"[^A-Za-z0-9._-]+", "_", video.stem).strip("_") or "job"
+
+
+def job_id_for(video: Path) -> str:
+    """Job directory name: file name + short content hash, so a new take with the same name
+    never reuses the old take's cached transcript/plan."""
+    h = hashlib.sha256()
+    size = video.stat().st_size
+    h.update(str(size).encode())
+    with video.open("rb") as f:
+        h.update(f.read(1 << 20))
+        if size > 2 << 20:
+            f.seek(-(1 << 20), 2)
+            h.update(f.read())
+    return f"{job_name_for(video)}-{h.hexdigest()[:8]}"
 
 
 @dataclass
@@ -36,8 +52,17 @@ class Job:
     def path(self, artifact: str) -> Path:
         return self.dir / artifact
 
+    def meta(self) -> dict:
+        f = self.path("job.json")
+        return json.loads(f.read_text()) if f.exists() else {}
+
+    def write_meta(self, data: dict) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.path("job.json").write_text(json.dumps({**self.meta(), **data}, indent=2) + "\n")
+
     def run_stage(self, name: str, artifact: str, fn: Callable[[Path], None],
-                  deps: Iterable[str] = (), fresh: Callable[[Path], bool] | None = None) -> Path:
+                  deps: Iterable[str] = (), fresh: Callable[[Path], bool] | None = None,
+                  keep: Callable[[Path], bool] | None = None) -> Path:
         """Run `fn(out_path)` unless `artifact` is up to date.
 
         Up to date = it exists, the stage isn't forced, no dependency artifact is newer
@@ -46,6 +71,9 @@ class Job:
         """
         out = self.path(artifact)
         forced = name in self.force or "all" in self.force
+        if out.exists() and not forced and keep is not None and keep(out):
+            log.info("[%s] %-14s kept    (%s is marked manual)", self.name, name, artifact)
+            return out
         stale = [d for d in deps if self.path(d).exists() and out.exists()
                  and self.path(d).stat().st_mtime > out.stat().st_mtime]
         if out.exists() and not forced and not stale and (fresh is None or fresh(out)):

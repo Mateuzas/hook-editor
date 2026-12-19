@@ -47,11 +47,33 @@ input/video ─► Python pipeline (pipeline/) ──► work/<job>/timeline.jso
 | `make watch` | Drop-folder mode: processes new files in `input/`, moves originals to `input/done/` (or `input/failed/` + `.log`) |
 | `make review FILE=input/x.mp4` | Transcribe only and print the transcript with low-confidence words highlighted |
 | `make render JOB=x` | Re-render a job after hand-editing `work/x/transcript.json` / `emphasis.json` |
+| any of the above + `CONFIG=path.yaml` | Use another config file (or set `HOOK_EDITOR_CONFIG`) |
 | `make studio` | Remotion Studio preview on http://localhost:3000 |
 | `make fixture` | Generate the synthetic test video |
 | `make example` | Render the synthetic test video end to end (`output/founder_story_edited.mp4`) |
 | `make test` | All tests (Python + TypeScript) in the container |
 | `make clean` | Empty `work/` and `output/` |
+
+## Workflows
+
+**Drop folder.** `make watch`, then copy videos into `input/`. Each file is picked up once its size stops
+changing (half-copied files are left alone), edited, and moved to `input/done/`. If it fails, it goes to
+`input/failed/` next to a `.log` that says why. `config.yaml` is re-read for every file.
+
+**Check before rendering.**
+
+```bash
+make review FILE=input/take3.mp4     # transcribes and plans, prints the transcript:
+                                      #   red = low confidence, yellow = will pop
+# fix words:     work/<job>/transcript.json  (change "word", or delete an entry)
+# fix emphasis:  work/<job>/emphasis.json    (edit "units" by text, e.g. {"text": "grip"}; set "manual": true)
+make render JOB=take3-1a2b3c4d       # job id printed by review
+```
+
+Everything downstream of an edited file is redone automatically. Every job is `work/<file name>-<content hash>`,
+so a new take with the same file name starts fresh.
+
+**A/B hooks.** `make run FILE=... ` with `--variants 3` (or `SEED=7`) gives versions with different pacing.
 
 ## Folder conventions
 
@@ -171,5 +193,5 @@ The first run ever also downloads ~0.8 GB of models (Whisper `small` + the wav2v
 - [x] **Phase 2:** analysis: transcribe, tighten, emphasis, shot planning
 - [x] **Phase 3:** Remotion renderer components
 - [x] **Phase 4:** end to end: grade, render, audio mix, QA contact sheet
-- [ ] **Phase 5:** drop-folder watcher, review / re-render flow
+- [x] **Phase 5:** drop-folder watcher, review / re-render flow
 - [ ] **Phase 6:** face-aware reframe, beat snapping, hook check, `--variants`

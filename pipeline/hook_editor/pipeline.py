@@ -11,7 +11,7 @@ from typing import Any
 
 from .config import Config
 from .edl import EDL
-from .job import Job, job_name_for
+from .job import Job, job_id_for, job_name_for
 from .media import AUDIO_EXTS, duration_frames, ffprobe, first_file
 from .paths import output_dir
 
@@ -34,7 +34,7 @@ def _media_entry(path: Path, rel: str, fps: int) -> dict:
 def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
     """Stages 1-7 (+ scenes/stills). Returns the loaded artifacts."""
     from .stages.beats import detect_beats
-    from .stages.emphasis import pick_emphasis
+    from .stages.emphasis import pick_emphasis, resolve_units
     from .stages.normalize import normalize
     from .stages.plan_shots import broll_index, plan_shots
     from .stages.probe import probe
@@ -75,8 +75,11 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
 
     duration = edl.total_frames / fps
     job.run_stage("emphasis", "emphasis.json",
-                  lambda out: _write(out, pick_emphasis(words, cfg, duration)), deps=["edl.json"])
+                  lambda out: _write(out, pick_emphasis(words, cfg, duration)), deps=["edl.json"],
+                  keep=lambda out: bool(_read(out).get("manual")))
     emphasis = _read(p("emphasis.json"))
+    # units are the source of truth (by text), so hand edits survive transcript changes
+    emphasis["word_indices"] = resolve_units(words, emphasis.get("units", []))
 
     def _scenes(out: Path) -> None:
         scenes = detect_scenes(p("proxy.mp4"), fps)
@@ -97,7 +100,8 @@ def analyze(video: Path, cfg: Config, job: Job, seed: int) -> dict:
             "beats": beats, "plan": plan, "music": music, "brolls": brolls}
 
 
-def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str = "") -> dict:
+def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str = "",
+            render: bool = True) -> dict:
     """Stages 8-12: grade, timeline, render, mix, mux, QA."""
     from .stages.build_timeline import build_timeline
     from .stages.grade import grade_clip
@@ -149,8 +153,10 @@ def produce(video: Path, cfg: Config, job: Job, seed: int, a: dict, suffix: str 
     timeline = build_timeline(plan, a["words"], a["emphasis"], media, cfg, music_rel, sfx)
     _write(p(f"timeline{suffix}.json"), timeline)
     log.info("[%s] %-14s done    %.2fs", job.name, "build_timeline", time.perf_counter() - t0)
+    if not render:
+        return {"timeline": timeline}
 
-    stem = job_name_for(video) + suffix
+    stem = job.meta().get("name", job_name_for(video)) + suffix
     out_dir = output_dir()
     final = out_dir / f"{stem}_edited.mp4"
     t0 = time.perf_counter()
@@ -174,12 +180,31 @@ def open_job(video: Path, force: set[str]) -> tuple[Path, Job]:
     video = video if video.is_absolute() else (Path.cwd() / video)
     if not video.is_file():
         raise FileNotFoundError(f"input video not found: {video}")
-    return video, Job(job_name_for(video), force=force)
+    job = Job(job_id_for(video), force=force)
+    job.write_meta({"source": str(video), "name": job_name_for(video)})
+    return video, job
 
 
 def run_job(video: Path, cfg: Config, force: set[str], seed: int | None, variants: int = 1,
             analyze_only: bool = False) -> list[dict]:
     video, job = open_job(video, force)
+    return _run(video, job, cfg, seed, variants, analyze_only)
+
+
+def render_existing(job_id: str, cfg: Config, force: set[str], seed: int | None, variants: int = 1) -> list[dict]:
+    """Re-render a job from its (possibly hand-edited) artifacts; the source video isn't needed
+    unless a stage before transcription is forced."""
+    job = Job(job_id, force=force)
+    if not job.dir.is_dir():
+        known = sorted(d.name for d in job.root.iterdir() if d.is_dir() and not d.name.startswith("_"))
+        raise FileNotFoundError(f"no job '{job_id}' in work/. Known jobs: {', '.join(known) or 'none'}")
+    if not job.path("transcript.json").exists():
+        raise FileNotFoundError(f"job '{job_id}' has no transcript yet - run `make review` or `make run` first")
+    video = Path(job.meta().get("source", job.dir / "missing-source"))
+    return _run(video, job, cfg, seed, variants, False)
+
+
+def _run(video: Path, job: Job, cfg: Config, seed: int | None, variants: int, analyze_only: bool) -> list[dict]:
     base_seed = cfg.seed if seed is None else seed
     reports = []
     for v in range(max(1, variants)):
@@ -188,5 +213,7 @@ def run_job(video: Path, cfg: Config, force: set[str], seed: int | None, variant
         if analyze_only:
             reports.append({"job": job.name, "plan_stats": analysis["plan"]["stats"]})
             continue
-        reports.append(produce(video, cfg, job, s, analysis, suffix="" if variants <= 1 else f"_v{v + 1}"))
+        rep = produce(video, cfg, job, s, analysis, suffix="" if variants <= 1 else f"_v{v + 1}")
+        rep["job"] = job.name
+        reports.append(rep)
     return reports

@@ -125,6 +125,12 @@ class ConfigError(Exception):
 
 
 def load_config(path: Path | None = None) -> Config:
+    """config.yaml, or HOOK_EDITOR_CONFIG (repo-relative or absolute), or an explicit path."""
+    import os
+
+    if path is None and os.environ.get("HOOK_EDITOR_CONFIG"):
+        env = Path(os.environ["HOOK_EDITOR_CONFIG"])
+        path = env if env.is_absolute() else repo_root() / env
     path = path or repo_root() / "config.yaml"
     try:
         raw = yaml.safe_load(path.read_text()) or {}

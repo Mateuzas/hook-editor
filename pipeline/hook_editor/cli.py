@@ -17,13 +17,6 @@ STAGES = [
 ]
 
 
-def _not_yet(phase: int):
-    def run(_args: argparse.Namespace) -> int:
-        print(f"Not implemented yet - arrives in Phase {phase}.", file=sys.stderr)
-        return 2
-    return run
-
-
 def cmd_validate(args: argparse.Namespace) -> int:
     try:
         load_and_validate(Path(args.timeline))
@@ -48,7 +41,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def print_report(rep: dict) -> None:
-    print(f"\n== {rep['file']} ==")
+    print(f"\n== {rep['file']}  (job {rep.get('job', '?')}) ==")
     for k in ("duration_s", "video", "cuts", "avg_shot_s", "longest_shot_s", "broll_shots",
               "transitions", "interstitials", "lufs", "true_peak_db"):
         print(f"  {k:<15} {rep[k]}")
@@ -57,6 +50,79 @@ def print_report(rep: dict) -> None:
         print(f"  WARNING: {rep['warning']}")
     for w in rep["low_confidence_words"]:
         print(f"  check word: {w['word']!r} at {w['at_s']}s (confidence {w['confidence']})")
+
+
+def cmd_render(args: argparse.Namespace) -> int:
+    from .pipeline import render_existing
+
+    cfg = load_config(Path(args.config) if args.config else None)
+    for rep in render_existing(args.job, cfg, args.force, args.seed):
+        print_report(rep)
+    return 0
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    from .pipeline import run_job
+
+    cfg = load_config(Path(args.config) if args.config else None)
+    rep = run_job(Path(args.file), cfg, args.force, args.seed, analyze_only=True)[0]
+    print_review(rep["job"])
+    return 0
+
+
+def print_review(job_id: str) -> None:
+    import json
+
+    from rich.console import Console
+    from rich.text import Text
+
+    from .paths import work_dir
+
+    d = work_dir() / job_id
+    words = json.loads((d / "transcript.json").read_text())["words"]
+    tight = json.loads((d / "transcript_tight.json").read_text())["words"]
+    emph = json.loads((d / "emphasis.json").read_text())
+    from .stages.emphasis import resolve_units
+    pops = {tight[i]["word"] for i in resolve_units(tight, emph.get("units", []))}
+    con = Console(highlight=False)
+    text = Text()
+    low = 0
+    for w in words:
+        style = ""
+        if w.get("confidence", 1) < 0.6:
+            style, low = "bold red underline", low + 1
+        elif w["word"] in pops:
+            style = "bold yellow"
+        text.append(w["word"], style=style)
+        text.append(" ")
+    con.rule(f"[bold]{job_id}")
+    con.print(text)
+    con.print()
+    con.print("[bold red underline]red[/] = low confidence (check these), [bold yellow]yellow[/] = pops (emphasis)")
+    con.print(f"{len(words)} words, {low} low-confidence, {len(emph.get('units', []))} emphasis units")
+    con.print(f"""
+To fix it before rendering:
+  1. Words:    edit [cyan]work/{job_id}/transcript.json[/] - change a "word", or delete an entry to drop it.
+  2. Emphasis: edit "units" in [cyan]work/{job_id}/emphasis.json[/] - add {{"text": "grip"}} or remove entries,
+               then set [bold]"manual": true[/] so your choice is kept.
+  3. Render:   [bold]make render JOB={job_id}[/]
+""")
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    from .job import job_name_for
+    from .paths import input_dir
+    from .pipeline import run_job
+    from .watch import Watcher
+
+    def process(video: Path) -> None:
+        cfg = load_config(Path(args.config) if args.config else None)  # re-read: edits apply to the next file
+        for rep in run_job(video, cfg, set(), None, args.variants):
+            print_report(rep)
+        logging.getLogger("hook_editor").info("output: output/%s_edited.mp4", job_name_for(video))
+
+    Watcher(input_dir(), process).run()
+    return 0
 
 
 def cmd_check_config(_args: argparse.Namespace) -> int:
@@ -87,15 +153,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("review", help="transcribe and print the transcript for hand edits")
     sp.add_argument("file")
     job_opts(sp)
-    sp.set_defaults(func=_not_yet(5))
+    sp.set_defaults(func=cmd_review)
 
     sp = sub.add_parser("render", help="re-render an existing job from its (edited) artifacts")
-    sp.add_argument("job")
+    sp.add_argument("job", help="job id, i.e. a folder name in work/ (printed by `review`)")
     job_opts(sp)
-    sp.set_defaults(func=_not_yet(4))
+    sp.set_defaults(func=cmd_render)
 
     sp = sub.add_parser("watch", help="watch input/ and process new files")
-    sp.set_defaults(func=_not_yet(5))
+    sp.add_argument("--config", help="use this config file instead of config.yaml")
+    sp.add_argument("--variants", type=int, default=1)
+    sp.set_defaults(func=cmd_watch)
 
     sp = sub.add_parser("validate", help="check a timeline.json against the schema")
     sp.add_argument("timeline")

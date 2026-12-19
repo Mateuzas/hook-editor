@@ -44,3 +44,28 @@ def test_job_name_is_filesystem_safe():
 def test_parse_force():
     assert parse_force(["probe,transcribe", "qa"]) == {"probe", "transcribe", "qa"}
     assert parse_force(None) == set()
+
+
+def test_job_id_changes_with_content(tmp_path: Path):
+    from hook_editor.job import job_id_for
+
+    a = tmp_path / "take.mp4"
+    a.write_bytes(b"x" * 1000)
+    first = job_id_for(a)
+    assert first.startswith("take-") and len(first) == len("take-") + 8
+    assert job_id_for(a) == first
+    a.write_bytes(b"y" * 1000)
+    assert job_id_for(a) != first, "a new take with the same name must not reuse the old cache"
+
+
+def test_manual_artifact_is_kept_even_when_stale(tmp_path: Path):
+    import os
+
+    job = Job("demo", root=tmp_path)
+    job.dir.mkdir()
+    job.path("emphasis.json").write_text('{"manual": true}')
+    job.path("edl.json").write_text("{}")
+    os.utime(job.path("emphasis.json"), (1, 1))  # older than its dependency
+    job.run_stage("emphasis", "emphasis.json", lambda out: out.write_text("auto"), deps=["edl.json"],
+                  keep=lambda out: "manual\": true" in out.read_text())
+    assert "manual" in job.path("emphasis.json").read_text()

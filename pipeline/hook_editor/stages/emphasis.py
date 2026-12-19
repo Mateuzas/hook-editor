@@ -66,8 +66,29 @@ def pick_emphasis(words: list[dict], cfg: Config, duration_s: float) -> dict:
             chosen.append(u)
     chosen.sort(key=lambda u: u["start"])
     return {
+        "manual": False,
         "max_units": cap,
         "units": [{k: u[k] for k in ("text", "indices", "reason", "start")} for u in chosen],
         "skipped": [{k: u[k] for k in ("text", "reason", "start")} for u in candidates if u not in chosen],
         "word_indices": sorted(k for u in chosen for k in u["indices"]),
     }
+
+
+def resolve_units(words: list[dict], units: list[dict]) -> list[int]:
+    """Word indices for emphasis units given by text ("Novagrip", "San Francisco").
+
+    Each unit matches the occurrence of its text nearest to its `start` (seconds, optional), so
+    hand-edited emphasis.json files stay valid when the transcript changes."""
+    keys = [norm(w["word"]) for w in words]
+    out: set[int] = set()
+    for u in units:
+        toks = [norm(t) for t in str(u.get("text", "")).split() if norm(t)]
+        if not toks:
+            continue
+        hits = [i for i in range(len(keys) - len(toks) + 1) if keys[i:i + len(toks)] == toks]
+        if not hits:
+            continue
+        at = float(u.get("start", 0.0))
+        i = min(hits, key=lambda k: abs(words[k]["start"] - at))
+        out.update(range(i, i + len(toks)))
+    return sorted(out)
